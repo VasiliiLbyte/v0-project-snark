@@ -33,6 +33,7 @@
 |------|------------|
 | [ORCHESTRATOR.md](ORCHESTRATOR.md) | Playbook: роли, loop, шаблоны промптов |
 | [PROGRESS.md](PROGRESS.md) | Hot state: фаза, следующее, блокеры, pending deploy (≤150 строк) |
+| [DECISIONS.md](DECISIONS.md) | Принятые решения (append-only, паттерн muru) |
 | [LOG.md](LOG.md) | Лог сессий (append-only, новые сверху) |
 | [archive/STATE-2026-07.md](archive/STATE-2026-07.md) | Карта состояния «Сделано» (редко меняется) |
 | [SPEC.md](SPEC.md) | Живое ТЗ + triage v2 |

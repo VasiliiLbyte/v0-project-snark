@@ -3,7 +3,7 @@
 Горячий слой: ≤150 строк. Обновляется каждую сессию. Коммитится в `main` после сессии.
 Лог сессий → [`LOG.md`](LOG.md). Детальная карта → [`archive/STATE-2026-07.md`](archive/STATE-2026-07.md).
 
-Последнее обновление: 2026-07-15 (CI-ROOT verified)
+Последнее обновление: 2026-08-24 (muru practices, сессия [2026-08-24-01])
 
 ## Архитектура
 
@@ -20,6 +20,7 @@ CI: корневой [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (
 
 MVP портала live: auth, 33 страницы, 74 API routes, tasks/chat/protocols, 20 миграций.
 Оркестратор: хаб + hot PROGRESS/LOG/archive (2026-07-15).
+- **MURU-PRACTICES** (2026-08-24): аудит хаба + ТЗ; root AGENTS.md, DECISIONS.md; SYNC-SERVER подготовлен к оператору
 **CI-ROOT** `dce5861`: корневой workflow, мёртвый nested CI удалён; GitHub run [#29410282859](https://github.com/VasiliiLbyte/v0-project-snark/actions/runs/29410282859) — portal + protocols OK.
 Детали → [`archive/STATE-2026-07.md`](archive/STATE-2026-07.md).
 

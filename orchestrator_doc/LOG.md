@@ -7,6 +7,24 @@ Append-only. **Новые записи — строго сверху.** Дета
 
 ---
 
+## 2026-08-24 — сессия 3 [2026-08-24-01] Аудит хаба + практики muru
+
+**Промпты:** `2026-08-24-01` (агент AutoClaw, без executor-Cursor)
+
+**Verified:**
+- Прочитаны целиком: ORCHESTRATOR, PROGRESS, LOG, SPEC, VALIDATION, API_CONTRACT, DEPLOY, archive/STATE-2026-07.md, README хаба; docs/TZ_MODULES_SNARK.md, TZ_TASKS_CHAT_V2.md (структура + ключевые секции), day1/day2/launch-report, phase2-app-router-dod.md
+- Создан root AGENTS.md (правила для всех агентов, гард Next.js 16, «Правила силы»)
+- Создан orchestrator_doc/DECISIONS.md (SNARK-001…003, append-only)
+- Hub README/PROGRESS обновлены; расхождений код ↔ документация на read-only аудите не выявлено
+- SYNC-SERVER: 192.168.1.236 на ping не ответил (Windows ICMP), команды оператору подготовлены (DEPLOY.md §7)
+- Код приложения не менялся
+
+**Инциденты / откат:** нет
+
+**Следующий шаг:** ТЗ первой большой задачи от оператора → agent cluster; ответы на DEPLOY.md §7
+
+---
+
 ## 2026-07-15 — сессия 2 [2026-07-15-02] CI-ROOT
 
 **Промпты:** `2026-07-15-02`
