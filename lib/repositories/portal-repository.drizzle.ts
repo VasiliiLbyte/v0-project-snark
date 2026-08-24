@@ -1,4 +1,5 @@
 import "server-only"
+import { resolveSidebarItems } from "@/lib/navigation/sidebar-items"
 import { and, asc, count, desc, eq, gte, ilike, isNotNull, lt, ne, or, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { db } from "@/lib/db/client"
@@ -562,7 +563,7 @@ export const drizzlePortalRepository: PortalRepository = {
       })),
     }
   },
-  getSidebarItems: mockPortalRepository.getSidebarItems,
+  getSidebarItems: resolveSidebarItems,
 
   async getContactsData(query?: EmployeesQuery) {
     const page = query?.page ?? 1

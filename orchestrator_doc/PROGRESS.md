@@ -3,7 +3,7 @@
 Горячий слой: ≤150 строк. Обновляется каждую сессию. Коммитится в `main` после сессии.
 Лог сессий → [`LOG.md`](LOG.md). Детальная карта → [`archive/STATE-2026-07.md`](archive/STATE-2026-07.md).
 
-Последнее обновление: 2026-08-24 (muru practices, сессия [2026-08-24-01])
+Последнее обновление: 2026-08-25 (Фаза 1 аудит, сессия [2026-08-25-01])
 
 ## Архитектура
 
@@ -14,12 +14,13 @@ CI: корневой [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (
 
 ## Текущая фаза
 
-**Процессные правки (CORR + CI-ROOT)** — hot-state, NSSM runbook, CI live. Остаётся SYNC-SERVER.
+**Фаза 1 — аудит завершён** (2026-08-25): security-критерии PASS x5 / FAIL x1 (MIG-SNAPSHOTS); BUGS.md заведён; фиксы F-1..F-3 + сайдбар из mock. Дальше по ТЗ «Встреча 15.07.26»: **Фаза 2 — Тестовая сетка**
 
 ## Сделано (итог)
 
 MVP портала live: auth, 33 страницы, 74 API routes, tasks/chat/protocols, 20 миграций.
 Оркестратор: хаб + hot PROGRESS/LOG/archive (2026-07-15).
+- **PHASE1-AUDIT** (2026-08-25): 6 criteria проверены командами (dev-учётки 401, mock opt-in+FATAL, COOKIE_SECURE, build/test — PASS; drizzle generate — FAIL: снапшоты 0011–0019 отсутствуют); BUGS.md; фиксы: .gitignore (.env), seed-demo (DEMO_PASSWORD+prod-guard), launch-report DEPRECATED, сайдбар → lib/navigation; vitest 53/53. Commit [2026-08-25-01]
 - **MURU-PRACTICES** (2026-08-24): аудит хаба + ТЗ; root AGENTS.md, DECISIONS.md; SYNC-SERVER подготовлен к оператору
 **CI-ROOT** `dce5861`: корневой workflow, мёртвый nested CI удалён; GitHub run [#29410282859](https://github.com/VasiliiLbyte/v0-project-snark/actions/runs/29410282859) — portal + protocols OK.
 Детали → [`archive/STATE-2026-07.md`](archive/STATE-2026-07.md).
@@ -40,11 +41,11 @@ MVP портала live: auth, 33 страницы, 74 API routes, tasks/chat/pr
 
 | Блокер | Основание |
 |--------|-----------|
-| **SYNC-SERVER не выполнен** | Серверные NSSM-правки не запушены с прода; DEPLOY/README локально опережают git |
-| Устаревшая документация | `launch-report.md` — state-routing era |
+| **SYNC-SERVER отложен** (2026-08-25) | Оператор не работает с сервером; DEP-* заморожены до возобновления |
+| **Миграции Drizzle (M-1, HIGH)** | Снапшоты 0011–0019 отсутствуют; db:generate → конфликтная миграция (эмпирически подтверждено 08-25) |
 | Python protocols — внешние зависимости | ffmpeg, HF_TOKEN, STT/LLM ключи |
 | Нет Python тестов | `def test_*` в protocols отсутствуют (CI pytest exit 5 — OK) |
-| Hybrid data layer | `portal-repository.drizzle.ts` делегирует часть в mock |
+| Hybrid data layer (частично) | Сайдбар исправлен 08-25 (lib/navigation); dashboard/profile fallback на mock — открыты (H-1) |
 
 ## Ожидает деплоя (Pending deploy)
 

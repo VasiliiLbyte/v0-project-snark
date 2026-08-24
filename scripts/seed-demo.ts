@@ -6,7 +6,13 @@ import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 import { departments, employeeProfiles, users } from "@/lib/db/schema"
 
-const DEFAULT_PASSWORD = "Temp123456"
+const DEFAULT_PASSWORD = process.env.DEMO_PASSWORD ?? ""
+if (!DEFAULT_PASSWORD) {
+  throw new Error("DEMO_PASSWORD не задан: добавьте DEMO_PASSWORD в .env.local (pnpm db:seed создаёт demo-аккаунты с этим паролем)")
+}
+if (process.env.NODE_ENV === "production") {
+  throw new Error("db:seed запрещён при NODE_ENV=production — demo-данные только для локальной разработки")
+}
 const MIN_SALT_ROUNDS = 12
 
 interface DemoEmployeeSeed {

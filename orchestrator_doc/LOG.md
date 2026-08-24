@@ -7,6 +7,25 @@ Append-only. **Новые записи — строго сверху.** Дета
 
 ---
 
+## 2026-08-25 — сессия 4 [2026-08-25-01] Фаза 1 — Безопасность и честный аудит
+
+**Промпты:** `2026-08-25-01` (agent cluster: 4 аудитора + ревьюер)
+
+**Verified (команды):**
+- Критерии security: dev-учётки prod-401 PASS; mock opt-in+FATAL PASS; COOKIE_SECURE PASS; build/test без ignoreBuildErrors PASS (tsc exit 0, eslint exit 0, vitest 53/53); секреты в git PASS (0 находок, все refs + 2 stash); **drizzle generate FAIL** — снапшоты 0011–0019 отсутствуют, generate в изолированной копии дал 0020_audit_conflict_probe.sql (конфликт, не пусто)
+- BUGS.md заведён (M-1 high; H-1 medium; T-1 medium; F-1..F-11)
+- Фиксы: F-1 seed-demo (DEMO_PASSWORD env + prod-guard), F-2 .gitignore (.env), F-3 launch-report DEPRECATED, H-1 сайдбар → lib/navigation (mock и drizzle используют resolveSidebarItems)
+- Сверка ТЗ: 74 route.ts, 33 page.tsx, 20 миграций подтверждены; SSE/вложения/notifications/канбан — реализованы (ТЗ устарел, см. T-1)
+- ТЗ-документ: «Встреча 15.07.26 Портал ПКФ Снарк» (4 фазы) — канон
+
+**Инциденты / откат:**
+- Артефакт-миграция 0020, созданная эмпирическим прогоном generate в репо — откачена (git checkout + rm), миграции не тронуты
+- Секреты в отчёты не выводились (маскировка)
+
+**Следующий шаг:** MIG-SNAPSHOTS (P0), HYBRID-DASH (P0), TZ-RESYNC (P1), Фаза 2 — Тестовая сетка
+
+---
+
 ## 2026-08-24 — сессия 3 [2026-08-24-01] Аудит хаба + практики muru
 
 **Промпты:** `2026-08-24-01` (агент AutoClaw, без executor-Cursor)

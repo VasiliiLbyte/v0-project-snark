@@ -1,3 +1,5 @@
+> ⚠️ **DEPRECATED (2026-08-25)** — отчёт из эпохи state-routing (июнь 2026): в нём «no backend/API/auth», state-driven routing, Windows-путь `d:/…`. Текущая реальность: App Router `app/(main)/*` (33 стр.), 74 API-роута, `middleware.ts` (JWT), реальные auth/БД. Актуальная карта проекта — `orchestrator_doc/` (README, PROGRESS, archive/STATE). Не использовать как runbook.
+
 # Local Test Launch Report
 
 ## 1) Launch Environment

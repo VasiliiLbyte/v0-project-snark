@@ -7,8 +7,11 @@ __v0_jsx-dev-runtime.ts
 .vercel/
 next.user-config.*
 
-# Environment variables
-.env*.local
+# Environment variables — в git только *.example
+.env
+.env.*
+!.env.example
+!.env.production.example
 
 # Common ignores
 node_modules
