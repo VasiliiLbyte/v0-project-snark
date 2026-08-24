@@ -26,7 +26,6 @@ import {
   type ParsedOrgStructure,
 } from "@/lib/import/one-c-staffing-parser"
 import { mapContactsData, mapDocumentsData, mapProfileData } from "@/lib/mappers/portal"
-import { mockPortalRepository } from "@/lib/repositories/portal-repository.mock"
 import { listMyDashboardTasks } from "@/lib/repositories/tasks.repository"
 import { syncAllDepartmentChannels } from "@/lib/repositories/department-channels"
 import type { PortalRepository } from "@/lib/repositories/portal-repository.types"
@@ -171,6 +170,24 @@ function mapPresenceToLegacy(value: ProfilePresenceUpdatePayload["presence"]): "
 
 function generatePlaceholderEmail(): string {
   return `imported.${crypto.randomUUID().slice(0, 8)}@imported.local`
+}
+
+function neutralProfileData(): ProfileData {
+  return {
+    fullName: "",
+    firstName: "",
+    lastName: "",
+    initials: "",
+    roleTitle: "",
+    department: "",
+    departmentId: null,
+    phone: "",
+    email: "",
+    office: "",
+    presence: "office",
+    legacyPresence: "office",
+    vacations: [],
+  }
 }
 
 function buildEmployeeProfileFields(
@@ -529,9 +546,7 @@ export const drizzlePortalRepository: PortalRepository = {
       .orderBy(desc(news.isPinned), desc(news.publishedAt), desc(news.createdAt))
       .limit(5)
 
-    const fallback = await mockPortalRepository.getDashboardData(userId)
-
-    let welcomeName = fallback.welcomeName
+    let welcomeName = ""
     if (userId) {
       const [user] = await db
         .select({ firstName: users.firstName })
@@ -542,12 +557,19 @@ export const drizzlePortalRepository: PortalRepository = {
       if (name) welcomeName = name
     }
 
+    const myTasks = userId ? await listMyDashboardTasks(userId) : []
+
+    const hasBirthdays =
+      birthdays.today.length > 0 || birthdays.thisWeek.length > 0 || birthdays.upcoming.length > 0
+    if (!welcomeName) console.warn("[drizzle] getDashboardData: поле welcomeName пусто")
+    if (!hasBirthdays) console.warn("[drizzle] getDashboardData: поле birthdays пусто")
+    if (newEmployees.length === 0) console.warn("[drizzle] getDashboardData: поле newEmployees пусто")
+    if (myTasks.length === 0) console.warn("[drizzle] getDashboardData: поле myTasks пусто")
+    if (recentNewsRows.length === 0) console.warn("[drizzle] getDashboardData: поле recentNews пусто")
+
     return {
-      ...fallback,
       welcomeName,
-      birthdays,
-      newEmployees,
-      myTasks: userId ? await listMyDashboardTasks(userId) : fallback.myTasks,
+      quickActions: [],
       recentNews: recentNewsRows.map((row) => ({
         id: row.id,
         title: row.title,
@@ -561,6 +583,10 @@ export const drizzlePortalRepository: PortalRepository = {
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.createdAt.toISOString(),
       })),
+      birthdays,
+      newEmployees,
+      myTasks,
+      serviceCards: [],
     }
   },
   getSidebarItems: resolveSidebarItems,
@@ -958,9 +984,18 @@ export const drizzlePortalRepository: PortalRepository = {
   },
 
   async getProfileData(userId?: string): Promise<ProfileData> {
-    if (!userId) return mockPortalRepository.getProfileData()
+    if (!userId) {
+      console.warn("[drizzle] getProfileData: userId отсутствует, возвращаю нейтральный профиль")
+      return neutralProfileData()
+    }
     const profile = await this.getCurrentUserProfile(userId)
-    return profile ?? mockPortalRepository.getProfileData()
+    if (!profile) {
+      console.warn(
+        `[drizzle] getProfileData: профиль не найден (userId=${userId}), возвращаю нейтральный профиль`
+      )
+      return neutralProfileData()
+    }
+    return profile
   },
 
   async getCurrentUserProfile(userId: string): Promise<ProfileData | null> {
@@ -1072,22 +1107,27 @@ export const drizzlePortalRepository: PortalRepository = {
       ? Math.ceil((new Date(nextVacationRaw.startDate).getTime() - today.getTime()) / 86400000)
       : null
 
-    const fallback = await mockPortalRepository.getProfileData()
+    if (!row.positionTitle) {
+      console.warn(`[drizzle] getCurrentUserProfile(${userId}): positionTitle пусто`)
+    }
+    if (!row.departmentName) {
+      console.warn(`[drizzle] getCurrentUserProfile(${userId}): department пусто`)
+    }
+
     return mapProfileData({
-      ...fallback,
       userId: row.id,
       firstName: row.firstName,
       lastName: row.lastName,
       fullName: formatFullName(row.lastName, row.firstName, row.middleName),
       initials: formatInitials(row.lastName, row.firstName),
       role: row.role as UserRole,
-      roleTitle: row.positionTitle ?? fallback.roleTitle,
-      positionTitle: row.positionTitle ?? fallback.roleTitle,
-      department: row.departmentName ?? fallback.department,
+      roleTitle: row.positionTitle ?? "",
+      positionTitle: row.positionTitle ?? "",
+      department: row.departmentName ?? "",
       departmentId: row.departmentId,
-      phone: row.phone ?? fallback.phone,
+      phone: row.phone ?? "",
       email: row.email,
-      office: row.office ?? fallback.office,
+      office: row.office ?? "",
       avatarUrl: row.avatarUrl ?? undefined,
       legacyPresence:
         row.presence === "away" || row.presence === "offline" || row.presence === "office"
@@ -1098,7 +1138,7 @@ export const drizzlePortalRepository: PortalRepository = {
         status: mapPresenceFromLegacy(row.presence),
       },
       departmentTab: {
-        departmentName: row.departmentName ?? fallback.department,
+        departmentName: row.departmentName ?? "",
         manager: departmentHead
           ? {
               id: departmentHead.id,

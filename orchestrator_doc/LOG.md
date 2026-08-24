@@ -7,6 +7,17 @@ Append-only. **Новые записи — строго сверху.** Дета
 
 ---
 
+## 2026-08-25 — сессия 5 — [2026-08-25-02] Фаза 1: фиксы, гейт закрыт
+Промпты: [2026-08-25-02] (agent cluster: fixer TZ-RESYNC, fixer HYBRID-DASH, reviewer).
+Verified:
+- M-1: `0019_snapshot.json` (prevId = id из 0010, UUID-цепочка) → `drizzle-kit generate` в репо — «No schema changes, nothing to migrate»; `_journal.json` — 20 записей, теги 1:1 с SQL;
+- H-1: `grep mockPortalRepository` по `portal-repository.drizzle.ts` = 0; нейтральные дашборд/профиль + warn; типы соблюдены; tsc --noEmit 0, eslint 0, vitest 53/53;
+- T-1: чекбоксы `TZ_TASKS_CHAT_V2.md` пересняты (9 → [x], 4 «частично» с пометками), строка «03.07.2026» актуализирована на 25.08.2026; матрица Приложения А (@упоминания → ✓);
+- F-4: `package-lock.json` удалён (git+диск), `packageManager: pnpm@9.15.4` (CI pnpm 9);
+- Ревью: 4/4 OK (отчёт .cluster/snark-phase1-fixes-20260825/review.md);
+Инциденты: артефакты generate в scratch (вне репо) — удалены при чистке; перловые замены с @/$? — дважды переделывались, ок.
+Следующий шаг: Фаза 2 — Тестовая сетка (ACL-матрица, E2E, pytest protocols).
+
 ## 2026-08-25 — сессия 4 [2026-08-25-01] Фаза 1 — Безопасность и честный аудит
 
 **Промпты:** `2026-08-25-01` (agent cluster: 4 аудитора + ревьюер)

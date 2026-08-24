@@ -28,13 +28,13 @@ Severity: **critical** / **high** / **medium** / **low** / info. Триаж P0/P
 
 | ID | Severity | Находка | Статус |
 |----|----------|---------|--------|
-| **M-1** | **high** | Drizzle: снапшоты 0011–0019 отсутствуют в `lib/db/migrations/meta/` (11 из 20); `db:generate` даст конфликтную миграцию (дубликаты type/table), CI-drift-чек невозможен, на БД с применёнными 0011–0019 migrate упадёт | **открыт** — тикет |
-| **H-1** | **medium** | Гибридный слой `portal-repository.drizzle.ts`: `getSidebarItems` был 100% из mock (565), `getDashboardData` — `{...fallback}` из mock (:531-549), `getProfileData` — mock при `!userId`/пустоте (:960-962, :1074-1100). Симптомы: фейковый профиль возможен, сбои маскируются | **частично** — сайдбар исправлен (фиксы), dashboard/profile — тикет |
-| **T-1** | **medium** | Документация: чекбоксы `TZ_TASKS_CHAT_V2.md` устарели — реализованы: SSE real-time, вложения MinIO (0015), notifications+bell (0017), @mention, sync action-items→tasks, reminders worker, канбан, edit/delete сообщений, каналы отделов (0019); строка «Выполнено на 03.07.2026 (без SSE…)» неактуальна | **открыт** — переснять чекбоксы |
+| **M-1** | **high** | Drizzle: снапшоты 0011–0019 отсутствуют в `lib/db/migrations/meta/` (11 из 20); `db:generate` даст конфликтную миграцию (дубликаты type/table), CI-drift-чек невозможен, на БД с применёнными 0011–0019 migrate упадёт| ✅ **исправлено** (2026-08-25, [2026-08-25-02]): снапшот 0019_snapshot.json восстановлен, generate → «No schema changes» |
+| **H-1** | **medium** | Гибридный слой `portal-repository.drizzle.ts`: `getSidebarItems` был 100% из mock (565), `getDashboardData` — `{...fallback}` из mock (:531-549), `getProfileData` — mock при `!userId`/пустоте (:960-962, :1074-1100). Симптомы: фейковый профиль возможен, сбои маскируются| ✅ **исправлено** (2026-08-25): mock полностью удалён из drizzle.ts (grep=0); нейтральные значения + warn |
+| **T-1** | **medium** | Документация: чекбоксы `TZ_TASKS_CHAT_V2.md` устарели — реализованы: SSE real-time, вложения MinIO (0015), notifications+bell (0017), @mention, sync action-items→tasks, reminders worker, канбан, edit/delete сообщений, каналы отделов (0019); строка «Выполнено на 03.07.2026 (без SSE…)» неактуальна| ✅ **исправлено** (2026-08-25): чекбоксы пересняты по коду |
 | **F-1** | **low** | `scripts/seed-demo.ts:9` — захардкоженный дефолтный пароль в git (известный кред в истории) | ✅ **исправлено** (08-25): `DEMO_PASSWORD` из env + guard `NODE_ENV=production` |
 | **F-2** | **low** | `.gitignore` не покрывал голый `.env` (латентный футган `cp .env.local .env`) | ✅ **исправлено** (08-25): `.env` + `.env.*` с whitelist `*.example` |
 | **F-3** | **low** | `docs/launch-report.md` — эпоха state-routing («no backend/API/auth»), вводит в заблуждение | ✅ **исправлено** (08-25): баннер DEPRECATED, канон → `orchestrator_doc/` |
-| **F-4** | **low** | Двойные lockfile'ы: `package-lock.json` (545 КБ) + `pnpm-lock.yaml`, нет `packageManager` в package.json | **открыт** — выбрать pnpm, удалить npm-lock, добавить `packageManager` |
+| **F-4** | **low** | Двойные lockfile'ы: `package-lock.json` (545 КБ) + `pnpm-lock.yaml`, нет `packageManager` в package.json | ✅ **исправлено** (2026-08-25): npm-lock удалён, packageManager=pnpm@9.15.4 (CI pnpm 9) |
 | **F-5** | **low** | `co_assignee` есть в backend/API (`lib/validators/portal.ts:974,1030`, participants API), нет в UI (только наблюдатели) | **открыт** — UI-тикет |
 | **F-6** | **low** | `lib/protocols/match-assignee.ts` — только точное совпадение ФИО; метрика ТЗ «match ≥ 90%» не достигается | **открыт** — fuzzy (Levenshtein/нормализация) |
 | **F-7** | info | `lib/db/client.ts:8-11` требует `DATABASE_URL` даже в mock; `ssl.rejectUnauthorized:false` при DATABASE_SSL | **открыт** — пересмотреть (env-управляемый TLS) |
@@ -45,7 +45,7 @@ Severity: **critical** / **high** / **medium** / **low** / info. Триаж P0/P
 
 ---
 
-## 3. Исправлено в этой сессии (2026-08-25, commit в `main` [2026-08-25-01])
+## 3. Исправлено в этой сессии (2026-08-25, коммиты [2026-08-25-01] и [2026-08-25-02])
 
 1. **F-1** `scripts/seed-demo.ts` — хардкод-пароль → `DEMO_PASSWORD` из env + запрет при `NODE_ENV=production`; плейсхолдер добавлен в `.env.example`.
 2. **F-2** `.gitignore` — `.env` / `.env.*` игнорируются, `*.example` остаются в git (проверено `git check-ignore`).
@@ -58,11 +58,9 @@ Severity: **critical** / **high** / **medium** / **low** / info. Триаж P0/P
 
 | Приоритет | Тикет | Суть |
 |-----------|-------|------|
-| **P0** | **MIG-SNAPSHOTS** (M-1) | Восстановить снапшоты Drizzle 0011–0019 (рецепт: прогнать `db:generate` с текущей схемой в изолированной копии, выровнять `_journal.json`/tags, убедиться, что повторный generate — пустой). Требует применения к БД с осторожностью |
-| **P0** | **HYBRID-DASH** (H-1) | Убрать mock-fallback'и в `getDashboardData`/`getProfileData`: fallback только на явную ошибку + warn-лог; отсутствующий профиль → null/404, а не mock-профиль |
-| **P1** | **TZ-RESYNC** (T-1) | Переснять чекбоксы `TZ_TASKS_CHAT_V2.md` по факту кода (отчёт субагента-сверки готов) |
+| ✅ | **MIG-SNAPSHOTS / HYBRID-DASH / TZ-RESYNC** | закрыты 2026-08-25: generate → «No changes», grep mock=0, чекбоксы пересняты; ревью 4/4 |
 | **P1** | **ТЕСТОВАЯ СЕТКА** (Фаза 2) | ACL-матрица API (employee/hr/admin × tasks/chat/admin/vacations/tickets), Playwright E2E на живом Postgres, pytest protocols (убрать костыль `\|\| test $? -eq 5`) |
-| **P2** | F-4…F-11 | lockfile'ы, co_assignee UI, fuzzy match-assignee, db/client env, rate-limit Redis, перф-метрики, cookie-clear, gitleaks |
+| **P2** | F-5…F-11 | co_assignee UI, fuzzy match-assignee, db/client env, rate-limit Redis, перф-метрики, cookie-clear, gitleaks |
 
 ---
 
