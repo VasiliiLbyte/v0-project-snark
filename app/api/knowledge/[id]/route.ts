@@ -5,6 +5,7 @@ import {
   apiErrorSchema,
   knowledgeDetailResponseSchema,
 } from "@/lib/validators/portal"
+import { requireAuth, type AuthError } from "@/lib/auth/request-auth"
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -12,8 +13,9 @@ interface RouteContext {
 
 const idSchema = z.string().uuid()
 
-export async function GET(_request: NextRequest, context: RouteContext) {
+export async function GET(request: NextRequest, context: RouteContext) {
   try {
+    requireAuth(request)
     const { id } = await context.params
     const parsedId = idSchema.safeParse(id)
     if (!parsedId.success) {
@@ -35,11 +37,19 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     await repo.incrementKnowledgeArticleViews(parsedId.data)
     const item = { ...data.item, viewsCount: data.item.viewsCount + 1 }
     return NextResponse.json(knowledgeDetailResponseSchema.parse({ item }))
-  } catch {
-    const payload = apiErrorSchema.parse({
-      error: "Не удалось загрузить статью",
-      code: "INTERNAL_ERROR",
-    })
-    return NextResponse.json(payload, { status: 500 })
+  } catch (error) {
+    const known = error as Partial<AuthError>
+    const status = known.status ?? 500
+    const payload =
+      status === 500
+        ? apiErrorSchema.parse({
+            error: "Не удалось загрузить статью",
+            code: "INTERNAL_ERROR",
+          })
+        : apiErrorSchema.parse({
+            error: known.message ?? "Ошибка доступа",
+            code: known.code ?? "AUTH_ERROR",
+          })
+    return NextResponse.json(payload, { status })
   }
 }

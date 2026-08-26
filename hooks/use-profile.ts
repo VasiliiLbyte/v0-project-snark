@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react"
 import type { CurrentUserResponse, ProfileData, ProfileUpdatePayload } from "@/types/portal"
 
-export function useProfile() {
-  const [data, setData] = useState<ProfileData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+export function useProfile(initialData?: ProfileData | null) {
+  const [data, setData] = useState<ProfileData | null>(initialData ?? null)
+  const [isLoading, setIsLoading] = useState(!initialData)
   const [error, setError] = useState<string | null>(null)
 
   const refetch = async () => {
@@ -25,8 +25,11 @@ export function useProfile() {
     }
   }
 
+  // Если сервер уже передал данные профиля (SSR), initial-фетч не нужен —
+  // избегаем двойного запроса на mount. refetch() остаётся доступен для ручного обновления.
   useEffect(() => {
-    void refetch()
+    if (!initialData) void refetch()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const update = async (payload: ProfileUpdatePayload): Promise<boolean> => {

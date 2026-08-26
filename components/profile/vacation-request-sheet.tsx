@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { toast } from "@/hooks/use-toast"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -80,10 +81,13 @@ export function VacationRequestSheet({
         throw new Error(data?.error ?? "Не удалось отправить заявку")
       }
       const created = (await response.json()) as VacationItem
+      toast({ title: "Заявка отправлена", description: "Заявка на отпуск передана на согласование" })
       onCreated(created)
       onOpenChange(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось отправить заявку")
+      const message = err instanceof Error ? err.message : "Не удалось отправить заявку"
+      setError(message)
+      toast({ variant: "destructive", title: "Ошибка", description: message })
     } finally {
       setSubmitting(false)
     }

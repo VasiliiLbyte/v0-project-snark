@@ -28,10 +28,12 @@ alwaysApply: true
 
 ## 🤖 Использование Cursor AI
 
-### Оркестратор разработки
+### Оркестрация разработки (двухуровневая модель, `DECISIONS.md → SNARK-006`)
 - Хаб: `orchestrator_doc/` — память, playbook, промпты ([`orchestrator_doc/README.md`](../../orchestrator_doc/README.md))
 - Задачи и приоритеты: `orchestrator_doc/PROGRESS.md` + `orchestrator_doc/LOG.md`
-- Чат-оркестратор: workspace `orchestrator_doc/`, rule `60-orchestrator.mdc` — **не пишет код**
+- Иерархия: **оператор → надзорный оркестратор (Claude Code) → оркестратор задач (Cursor) → исполнители**
+- Надзорный оркестратор (Claude Code, CLI): аудит/ревью по запросу, независимая verify, заверение гейтов, `DECISIONS.md`
+- Оркестратор задач (Cursor): workspace `orchestrator_doc/`, rule `60-orchestrator.mdc` — декомпозиция, промпты, IDE-агенты, гейты; **не пишет код**
 - Исполнитель portal: этот репозиторий, Plan mode, rule `55-executor-portal.mdc`
 - Исполнитель protocols: `services/protocols/`, Plan mode, rule `55-executor-protocols.mdc`
 

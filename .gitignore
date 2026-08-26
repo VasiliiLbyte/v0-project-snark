@@ -32,4 +32,5 @@ services/protocols/**/__pycache__/
 services/protocols/**/*.pyc
 services/protocols/.env
 services/protocols/.env.local
-services/protocols/**/*.egg-info/
+services/protocols/**/*.egg-info
+tests/e2e/.auth/

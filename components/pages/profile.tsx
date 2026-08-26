@@ -34,7 +34,7 @@ const tabs: Array<{ id: ProfileTabId; label: string }> = [
 export function Profile({ data }: { data: ProfileData }) {
   const [activeTab, setActiveTab] = useState<ProfileTabId>('my_profile')
   const [sheetOpen, setSheetOpen] = useState(false)
-  const { data: profileData, update, refetch, applyProfile, error: profileError } = useProfile()
+  const { data: profileData, update, refetch, applyProfile, error: profileError } = useProfile(data)
   const display = profileData ?? data
 
   const [phone, setPhone] = useState(display.phone ?? '')

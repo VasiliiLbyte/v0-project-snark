@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "@/hooks/use-toast"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -91,9 +92,12 @@ export function SupportPageContent({ initial, categories, defaultCategory }: Sup
       })
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as { error?: string }
-        setError(body.error ?? "Не удалось отправить заявку")
+        const message = body.error ?? "Не удалось отправить заявку"
+        setError(message)
+        toast({ variant: "destructive", title: "Ошибка", description: message })
         return
       }
+      toast({ title: "Заявка отправлена", description: subject.trim() })
       setSubject("")
       setDescription("")
       setCategory("it")
@@ -103,6 +107,7 @@ export function SupportPageContent({ initial, categories, defaultCategory }: Sup
       })
     } catch {
       setError("Сетевая ошибка при отправке заявки")
+      toast({ variant: "destructive", title: "Сетевая ошибка", description: "Не удалось отправить заявку" })
     } finally {
       setSubmitting(false)
     }

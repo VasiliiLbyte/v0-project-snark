@@ -1,5 +1,5 @@
-import { headers } from "next/headers"
 import { Documents } from "@/components/pages/documents"
+import { getServerDepartmentId, getServerSession } from "@/lib/auth/server-session"
 import { loadDocumentsData } from "@/lib/portal-data/loaders"
 
 export const dynamic = "force-dynamic"
@@ -18,10 +18,18 @@ export default async function DocumentsPage({
   const limit =
     typeof limitRaw === "number" && Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : undefined
 
-  const requestHeaders = await headers()
-  const role = requestHeaders.get("x-user-role") ?? "employee"
-  const userId = requestHeaders.get("x-user-id") ?? undefined
-  const departmentId = requestHeaders.get("x-user-department") ?? undefined
+  // A-5: роль/пользователь — из заголовков, установленных middleware (x-user-id/role
+  // берутся из верифицированного JWT). departmentId резолвится на сервере из БД
+  // (getServerDepartmentId), а НЕ из заголовка: middleware намеренно не инжектит
+  // x-user-department (в JWT его нет; edge + БД = антипаттерн) и удаляет
+  // подделанный клиентский. Для admin/hr_manager отдел не нужен — они видят всё.
+  const session = await getServerSession()
+  const role = session?.role ?? "employee"
+  const userId = session?.userId
+  let departmentId: string | null | undefined
+  if (userId && role !== "admin" && role !== "hr_manager") {
+    departmentId = await getServerDepartmentId(userId)
+  }
 
   const data = await loadDocumentsData({ category, search, page, limit }, { role, userId, departmentId })
   return <Documents data={data} />

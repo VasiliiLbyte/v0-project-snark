@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useAutoAnimate } from "@formkit/auto-animate/react"
 import { CheckSquare, ClipboardList, MessageSquare, Pencil, Trash2, UserPlus, Users } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { EmployeePicker } from "@/components/shared/employee-picker"
@@ -71,6 +72,7 @@ export function ChatPageContent({
   const [channels, setChannels] = useState(initial.items)
   const [activeChannelId, setActiveChannelId] = useState<string | null>(initial.items[0]?.id ?? null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messagesRef] = useAutoAnimate<HTMLDivElement>()
   const [messageBody, setMessageBody] = useState("")
   const [groupName, setGroupName] = useState("")
   const [groupMemberIds, setGroupMemberIds] = useState<string[]>([])
@@ -859,7 +861,7 @@ export function ChatPageContent({
           ) : messages.length === 0 ? (
             <p className="text-sm text-muted-foreground">Сообщений пока нет. Напишите первым.</p>
           ) : (
-            <div className="space-y-3">{messages.map(renderMessage)}</div>
+            <div ref={messagesRef} className="space-y-3">{messages.map(renderMessage)}</div>
           )}
         </ScrollArea>
 

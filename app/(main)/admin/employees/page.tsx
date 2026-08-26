@@ -1,7 +1,16 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useEffect, useMemo, useState } from "react"
-import { EmployeeImport } from "@/components/admin/employee-import"
+
+// xlsx (440 KB raw) грузится только при открытии панели импорта
+const EmployeeImport = dynamic(
+  () => import("@/components/admin/employee-import").then((mod) => mod.EmployeeImport),
+  {
+    ssr: false,
+    loading: () => <p className="py-4 text-sm text-muted-foreground">Загрузка модуля импорта…</p>,
+  },
+)
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -404,11 +413,13 @@ export default function AdminEmployeesPage() {
               Загрузите .xlsx по корпоративному шаблону. Идентификация — по ФИО.
             </DialogDescription>
           </DialogHeader>
-          <EmployeeImport
-            onImported={() => {
-              void loadEmployees()
-            }}
-          />
+          {importDialogOpen && (
+            <EmployeeImport
+              onImported={() => {
+                void loadEmployees()
+              }}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
@@ -557,7 +568,7 @@ export default function AdminEmployeesPage() {
                     type="email"
                     value={form.email}
                     onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
-                    placeholder="name@almacorgroup.ru"
+                    placeholder="name@snark.ru"
                   />
                 </div>
               </div>

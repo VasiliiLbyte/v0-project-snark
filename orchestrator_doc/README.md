@@ -8,13 +8,18 @@
 
 ## Как работать
 
-| Роль | Cursor workspace | Режим |
-|------|------------------|-------|
-| **Оркестратор** | `orchestrator_doc/` (эта папка) | Обычный чат, rule `60-orchestrator.mdc` |
+Двухуровневая модель (решение [DECISIONS.md → SNARK-006](DECISIONS.md)): **оператор → надзорный оркестратор (Claude Code) → оркестратор задач (Cursor) → исполнители**.
+
+| Роль | Где | Режим |
+|------|-----|-------|
+| **Надзорный оркестратор** (Claude Code) | CLI | Аудит/ревью по запросу, независимая verify, заверение гейтов, `DECISIONS.md` |
+| **Оркестратор задач** (Cursor) | `orchestrator_doc/` (эта папка) | Обычный чат, rule `60-orchestrator.mdc` — декомпозиция, промпты, IDE-агенты, гейты |
 | **Исполнитель portal** | `v0-project-snark-1/` (корень репо) | Plan mode, rule `55-executor-portal.mdc` |
 | **Исполнитель protocols** | `v0-project-snark-1/services/protocols/` | Plan mode, rule `55-executor-protocols.mdc` |
 
-### Старт новой сессии оркестратора
+Полные обязанности и владение памятью — [ORCHESTRATOR.md §1](ORCHESTRATOR.md).
+
+### Старт новой сессии оркестратора задач
 
 ```
 Ты — оркестратор SNARK. Прочитай в корне workspace:

@@ -1,9 +1,15 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import ReactMarkdown from "react-markdown"
+
+// react-markdown (~112 KB raw) грузится только для превью в редакторе
+const ReactMarkdown = dynamic(() => import("react-markdown"), {
+  ssr: false,
+  loading: () => <p className="text-sm text-muted-foreground">Загрузка превью…</p>,
+})
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"

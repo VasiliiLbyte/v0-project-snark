@@ -909,7 +909,10 @@ export const drizzlePortalRepository: PortalRepository = {
     })
   },
 
-  async getDocumentById(id: string) {
+  async getDocumentById(
+    id: string,
+    requester: { role: string; userId: string; departmentId?: string | null }
+  ) {
     const [row] = await db
       .select({
         id: documents.id,
@@ -930,6 +933,23 @@ export const drizzlePortalRepository: PortalRepository = {
       .where(eq(documents.id, id))
 
     if (!row) return { item: null }
+
+    // ACL (закрывает A-1 IDOR): admin/hr_manager — любой документ,
+    // остальные — только public или документы своего отдела (deny by default)
+    const isPrivileged = requester.role === "admin" || requester.role === "hr_manager"
+    if (!isPrivileged) {
+      let requesterDepartment = requester.departmentId ?? null
+      if (!requesterDepartment) {
+        const [requesterRow] = await db
+          .select({ departmentId: users.departmentId })
+          .from(users)
+          .where(eq(users.id, requester.userId))
+        requesterDepartment = requesterRow?.departmentId ?? null
+      }
+      const canAccess =
+        row.access === "public" || (row.departmentId !== null && row.departmentId === requesterDepartment)
+      if (!canAccess) return { item: null }
+    }
 
     return {
       item: {

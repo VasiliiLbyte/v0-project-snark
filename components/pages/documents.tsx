@@ -1,11 +1,36 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Search, Download, Eye, FileText, Lock } from 'lucide-react'
+import { toast } from '@/hooks/use-toast'
+import { Search, Download, Eye, FileText, Lock, Upload, Loader2 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import type { DocumentsData } from '@/types/portal'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { useAuth } from '@/hooks/use-auth'
+import type {
+  DepartmentTreeNode,
+  DepartmentsTreeResponse,
+  DocumentMetadataCreateResponse,
+  DocumentsData,
+} from '@/types/portal'
 
 export function Documents({ data }: { data: DocumentsData }) {
   const router = useRouter()
@@ -18,6 +43,122 @@ export function Documents({ data }: { data: DocumentsData }) {
   const total = data.total ?? data.documents.length
   const limit = data.limit ?? 20
   const totalPages = Math.max(1, Math.ceil(total / limit))
+
+  // A-8: загрузка документов доступна admin/hr_manager (API /api/documents/metadata
+  // требует requireRole(["admin", "hr_manager"]) — кнопка лишь скрывает UI).
+  const { role } = useAuth()
+  const canUpload = role === "admin" || role === "hr_manager"
+
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [title, setTitle] = useState("")
+  const [category, setCategory] = useState("")
+  const [access, setAccess] = useState<"public" | "restricted">("public")
+  const [departmentId, setDepartmentId] = useState("")
+  const [file, setFile] = useState<File | null>(null)
+  const [departments, setDepartments] = useState<DepartmentTreeNode[]>([])
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [uploadSuccess, setUploadSuccess] = useState(false)
+
+  useEffect(() => {
+    if (uploadOpen) {
+      setTitle("")
+      setCategory("")
+      setAccess("public")
+      setDepartmentId("")
+      setFile(null)
+      setUploadError(null)
+      setUploadSuccess(false)
+    }
+  }, [uploadOpen])
+
+  // Дерево отделов — только для формы «Ограниченный доступ» (не критично, если не загрузится).
+  useEffect(() => {
+    if (!canUpload) return
+    let cancelled = false
+    fetch("/api/departments/tree")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: DepartmentsTreeResponse | null) => {
+        if (!cancelled && body?.departments) setDepartments(body.departments)
+      })
+      .catch(() => {
+        /* структура недоступна — селект отдела останется пустым */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [canUpload])
+
+  const flatDepartments = useMemo(() => {
+    const out: { id: string; name: string }[] = []
+    const walk = (nodes: DepartmentTreeNode[], depth: number) => {
+      for (const node of nodes) {
+        out.push({ id: node.id, name: `${depth > 0 ? "— ".repeat(depth) : ""}${node.name}` })
+        walk(node.children ?? [], depth + 1)
+      }
+    }
+    walk(departments, 0)
+    return out
+  }, [departments])
+
+  const submitUpload = async () => {
+    if (!file) {
+      setUploadError("Выберите файл для загрузки")
+      return
+    }
+    if (!title.trim() || !category.trim()) {
+      setUploadError("Заполните название и категорию")
+      return
+    }
+    setUploading(true)
+    setUploadError(null)
+    setUploadSuccess(false)
+    try {
+      // Шаг 1: создать запись метаданных → получить presigned URL на PUT.
+      const metadataResponse = await fetch("/api/documents/metadata", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          category: category.trim(),
+          access,
+          ...(access === "restricted" && departmentId ? { departmentId } : {}),
+          fileName: file.name,
+          contentType: file.type || "application/octet-stream",
+          sizeBytes: file.size,
+        }),
+      })
+      const metadata = (await metadataResponse.json()) as DocumentMetadataCreateResponse & {
+        error?: string
+      }
+      if (!metadataResponse.ok) {
+        throw new Error(metadata.error ?? "Не удалось подготовить загрузку")
+      }
+
+      // Шаг 2: PUT файла по presigned URL. В mock-режиме (file-storage.mock.ts)
+      // URL фиктивный — файл никуда не загружается, пропускаем.
+      if (!metadata.uploadUrl.includes("mock-storage.local")) {
+        const putResponse = await fetch(metadata.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": file.type || "application/octet-stream" },
+          body: file,
+        })
+        if (!putResponse.ok) {
+          throw new Error("Не удалось загрузить файл в хранилище")
+        }
+      }
+
+      setUploadSuccess(true)
+      setUploading(false)
+      toast({ title: "Документ загружен", description: title.trim() })
+      router.refresh()
+    } catch (error) {
+      setUploading(false)
+      const message = error instanceof Error ? error.message : "Не удалось загрузить документ"
+      setUploadError(message)
+      toast({ variant: "destructive", title: "Ошибка загрузки", description: message })
+    }
+  }
 
   const applyQuery = (next: { category?: string; search?: string; page?: number }) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -46,13 +187,148 @@ export function Documents({ data }: { data: DocumentsData }) {
   return (
     <div className="min-h-screen bg-background p-6">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="font-heading text-3xl font-bold text-primary">
-          Документы
-        </h1>
-        <p className="mt-2 text-muted-foreground">
-          Вся необходимая корпоративная документация в одном месте
-        </p>
+      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-3xl font-bold text-primary">
+            Документы
+          </h1>
+          <p className="mt-2 text-muted-foreground">
+            Вся необходимая корпоративная документация в одном месте
+          </p>
+        </div>
+
+        {canUpload && (
+          <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Upload className="h-4 w-4" />
+                Загрузить документ
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Загрузка документа</DialogTitle>
+                <DialogDescription>
+                  Документ появится в общем списке после загрузки файла в хранилище.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="grid gap-4 py-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="document-title">Название</Label>
+                  <Input
+                    id="document-title"
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    placeholder="Например: Политика информационной безопасности"
+                  />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="document-category">Категория</Label>
+                  <Input
+                    id="document-category"
+                    list="document-categories"
+                    value={category}
+                    onChange={(event) => setCategory(event.target.value)}
+                    placeholder="Например: Политики"
+                  />
+                  <datalist id="document-categories">
+                    {data.categories
+                      .filter((item) => item !== "Все")
+                      .map((item) => (
+                        <option key={item} value={item} />
+                      ))}
+                  </datalist>
+                </div>
+
+                <div className="grid gap-2">
+                  <Label>Доступ</Label>
+                  <Select
+                    value={access}
+                    onValueChange={(value) => setAccess(value as "public" | "restricted")}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Выберите доступ" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="public">Публичный — видят все сотрудники</SelectItem>
+                      <SelectItem value="restricted">Ограниченный — только отдел</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {access === "restricted" && (
+                  <div className="grid gap-2">
+                    <Label>Отдел</Label>
+                    <Select value={departmentId} onValueChange={setDepartmentId}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Выберите отдел" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {flatDepartments.length === 0 ? (
+                          <SelectItem value="__none__" disabled>
+                            Отделы недоступны
+                          </SelectItem>
+                        ) : (
+                          flatDepartments.map((item) => (
+                            <SelectItem key={item.id} value={item.id}>
+                              {item.name}
+                            </SelectItem>
+                          ))
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                <div className="grid gap-2">
+                  <Label htmlFor="document-file">Файл</Label>
+                  <Input
+                    id="document-file"
+                    type="file"
+                    onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                  />
+                  {file && (
+                    <p className="text-xs text-muted-foreground">
+                      {file.name} · {(file.size / 1024 / 1024).toFixed(2)} МБ
+                    </p>
+                  )}
+                </div>
+
+                {uploadError && (
+                  <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                    {uploadError}
+                  </p>
+                )}
+                {uploadSuccess && (
+                  <p className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+                    Документ успешно загружен
+                  </p>
+                )}
+              </div>
+
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setUploadOpen(false)} disabled={uploading}>
+                  Отмена
+                </Button>
+                <Button onClick={submitUpload} disabled={uploading || !file}>
+                  {uploading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Загрузка...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="h-4 w-4" />
+                      Загрузить
+                    </>
+                  )}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
 
       {/* Search and Filter */}

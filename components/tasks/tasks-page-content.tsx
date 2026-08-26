@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { toast } from "@/hooks/use-toast"
 import {
   TASK_PRIORITY_LABEL,
   TASK_PRIORITY_OPTIONS,
@@ -144,7 +145,9 @@ export function TasksPageContent({
       })
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as { error?: string }
-        setError(body.error ?? "Не удалось создать задачу")
+        const message = body.error ?? "Не удалось создать задачу"
+        setError(message)
+        toast({ variant: "destructive", title: "Ошибка", description: message })
         return
       }
       const body = (await response.json()) as { item: PortalTask }
@@ -157,10 +160,12 @@ export function TasksPageContent({
         formData.append("file", createFile)
         await fetch(`/api/tasks/${body.item.id}/attachments`, { method: "POST", body: formData })
       }
+      toast({ title: "Задача создана", description: title.trim() })
       router.push(`/tasks/${body.item.id}`)
       router.refresh()
     } catch {
       setError("Сетевая ошибка")
+      toast({ variant: "destructive", title: "Сетевая ошибка", description: "Проверьте подключение и попробуйте снова" })
     } finally {
       setSubmitting(false)
     }
@@ -195,9 +200,12 @@ export function TasksPageContent({
     })
     if (!response.ok) {
       const body = (await response.json().catch(() => ({}))) as { error?: string }
-      setError(body.error ?? "Не удалось завершить задачу")
+      const message = body.error ?? "Не удалось завершить задачу"
+      setError(message)
+      toast({ variant: "destructive", title: "Ошибка", description: message })
       return
     }
+    toast({ title: "Задача завершена", description: completeTask.title })
     setCompleteTask(null)
     setCompletionResult("")
     setCompleteFile(null)

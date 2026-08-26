@@ -1,21 +1,8 @@
-import { Card } from "@/components/ui/card"
+import { redirect } from "next/navigation"
 
-export const metadata = {
-  title: "Бронирование переговорных",
-}
-
+// Раздел бронирования переговорных пока не реализован и не входит в навигацию.
+// Чтобы случайный прямой переход не показывал заглушку «в разработке»,
+// перенаправляем на дашборд. Вернуть полноценную страницу — при реализации модуля.
 export default function BookingPage() {
-  return (
-    <div className="space-y-4">
-      <Card className="p-6">
-        <h1 className="text-2xl font-bold text-card-foreground">
-          Бронирование переговорных
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Раздел в разработке. Скоро здесь можно будет бронировать
-          переговорные комнаты и оборудование онлайн.
-        </p>
-      </Card>
-    </div>
-  )
+  redirect("/dashboard")
 }

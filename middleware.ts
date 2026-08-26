@@ -9,15 +9,20 @@ import {
   validateCookieConfig,
 } from "@/lib/auth/tokens"
 
-const PUBLIC_PATHS = ["/", "/login"]
+const PUBLIC_PATHS = ["/", "/login", "/forbidden"]
 
 function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true
+  // ВНИМАНИЕ: /api/* полностью покрывает /api/auth/* (мёртвая ветка удалена, A-7).
+  // /api/* пропускается намеренно: аутентификация в route.ts через requireAuth(),
+  // а не в middleware.
   if (pathname.startsWith("/api/")) return true
-  if (pathname.startsWith("/api/auth/")) return true
   if (pathname.startsWith("/_next/")) return true
   if (pathname.startsWith("/static/")) return true
   if (pathname === "/favicon.ico") return true
+  // Публичная статика из /public (лого, иконки, шрифты) — иначе на неавторизованных
+  // страницах (/login) middleware редиректит ассеты на /login (307) и они «ломаются».
+  if (/\.(svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf)$/i.test(pathname)) return true
   return false
 }
 
@@ -42,12 +47,23 @@ function redirectToLogin(request: NextRequest): NextResponse {
   return NextResponse.redirect(loginUrl)
 }
 
-function forbiddenResponse(): NextResponse {
-  return NextResponse.json({ error: "Недостаточно прав доступа" }, { status: 403 })
+function forbiddenResponse(request: NextRequest): NextResponse {
+  // A-6: вместо сырого JSON — красивый 403 через rewrite на /forbidden.
+  // Статус 403 сохраняется (клиент/поисковики видят настоящий 403),
+  // а пользователь получает страницу портала в (main)-лейауте.
+  return NextResponse.rewrite(new URL("/forbidden", request.url), { status: 403 })
 }
 
 function attachSessionHeaders(request: NextRequest, payload: Session): NextResponse {
   const requestHeaders = new Headers(request.headers)
+  // A-5: x-user-department НЕ инжектится в middleware — в access-токене нет
+  // departmentId (только userId/email/role), а БД-запрос в edge-рантайме
+  // недопустим (pg Pool + лишний round-trip на каждый SSR-запрос). Вместо
+  // этого отдел резолвится на сервере: lib/auth/server-session.ts →
+  // getServerDepartmentId(userId). Здесь же удаляем клиентский заголовок,
+  // чтобы его нельзя было подделать (страницы должны использовать только
+  // серверное значение; /api/* вообще не читает этот заголовок).
+  requestHeaders.delete("x-user-department")
   requestHeaders.set("x-user-id", payload.userId)
   requestHeaders.set("x-user-role", payload.role)
   return NextResponse.next({
@@ -140,7 +156,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isAdminRoute(pathname) && !isPrivilegedRole(payload.role)) {
-    return forbiddenResponse()
+    return forbiddenResponse(request)
   }
 
   const response = attachSessionHeaders(request, payload)

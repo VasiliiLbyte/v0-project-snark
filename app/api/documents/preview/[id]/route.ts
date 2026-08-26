@@ -9,9 +9,12 @@ interface RouteContext {
 
 export async function GET(request: NextRequest, context: RouteContext) {
   try {
-    requireAuth(request)
+    const auth = requireAuth(request)
     const { id } = await context.params
-    const data = await getPortalRepositoryServer().getDocumentById(id)
+    const data = await getPortalRepositoryServer().getDocumentById(id, {
+      role: auth.role,
+      userId: auth.userId,
+    })
     if (!data.item || !data.item.fileUrl) {
       const payload = apiErrorSchema.parse({
         error: "Документ не найден",

@@ -60,7 +60,7 @@ export default function LoginPage() {
             <Input
               id="email"
               type="email"
-              placeholder="name@almacorgroup.ru"
+              placeholder="name@snark.ru"
               autoComplete="email"
               aria-label="Email"
               {...form.register("email")}

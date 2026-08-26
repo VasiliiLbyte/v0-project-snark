@@ -78,7 +78,10 @@ export interface PortalRepository {
     query?: DocumentsQuery,
     requester?: { role: string; userId?: string; departmentId?: string | null }
   ): Promise<DocumentsData>
-  getDocumentById(id: string): Promise<{ item: DocumentsData["documents"][number] | null }>
+  getDocumentById(
+    id: string,
+    requester: { role: string; userId: string; departmentId?: string | null }
+  ): Promise<{ item: DocumentsData["documents"][number] | null }>
   createDocumentMetadata(payload: DocumentMetadataCreatePayload & { createdBy: string }): Promise<DocumentMetadataCreateResponse>
   getProfileData(userId?: string): Promise<ProfileData>
   getCurrentUserProfile(userId: string): Promise<ProfileData | null>

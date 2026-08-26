@@ -1,5 +1,6 @@
 import Link from "next/link"
 import type { DashboardData } from "@/types/portal"
+import type { DashboardStats } from "@/lib/portal-data/dashboard-stats"
 import {
   Bell,
   BookOpen,
@@ -15,6 +16,7 @@ import {
   Users,
 } from "lucide-react"
 import { Card } from "@/components/ui/card"
+import { DashboardStatsView } from "@/components/dashboard/dashboard-stats"
 import { BirthdayWidget } from "@/components/widgets/BirthdayWidget"
 import { NewEmployeesWidget } from "@/components/widgets/NewEmployeesWidget"
 
@@ -46,7 +48,7 @@ function formatNewsDate(value: string | null | undefined): string {
   return d.toLocaleDateString("ru-RU")
 }
 
-export function Dashboard({ data }: { data: DashboardData }) {
+export function Dashboard({ data, stats }: { data: DashboardData; stats: DashboardStats }) {
   const now = new Date()
   const currentDate = now.toLocaleDateString('ru-RU', {
     weekday: 'long',
@@ -96,6 +98,9 @@ export function Dashboard({ data }: { data: DashboardData }) {
           )}
         </div>
       </div>
+
+      {/* Stats: KPI + charts */}
+      <DashboardStatsView stats={stats} />
 
       {/* Quick Actions */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">

@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { User, Menu, LogOut } from "lucide-react"
+import { User, Menu, LogOut, Search } from "lucide-react"
 import { BrandLogo } from "@/components/brand-logo"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { useAuth } from "@/hooks/use-auth"
@@ -59,8 +59,21 @@ export function Header({ onMenuClick }: HeaderProps) {
           </Link>
         </div>
 
-        {/* Right: notifications + user profile + logout */}
+        {/* Right: search (⌘K) + notifications + user profile + logout */}
         <div className="flex items-center gap-1 md:gap-2">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("open-command-palette"))}
+            aria-label="Поиск и быстрые действия"
+            className="flex items-center gap-2 rounded-lg px-2 py-2 text-white/90 transition-colors hover:bg-white/10 hover:text-white md:px-3"
+          >
+            <Search className="h-5 w-5" />
+            <span className="hidden text-sm text-white/70 lg:inline">Поиск</span>
+            <kbd className="hidden rounded border border-white/30 px-1.5 py-0.5 text-[10px] font-medium text-white/70 lg:inline">
+              ⌘K
+            </kbd>
+          </button>
+
           <NotificationBell />
 
           <div className="flex items-center gap-2 md:gap-3">

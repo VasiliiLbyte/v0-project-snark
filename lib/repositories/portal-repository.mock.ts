@@ -646,10 +646,18 @@ export const mockPortalRepository: PortalRepository = {
     })
   },
 
-  async getDocumentById(id: string) {
+  async getDocumentById(
+    id: string,
+    requester: { role: string; userId: string; departmentId?: string | null }
+  ) {
     await delay()
     const docs = await this.getDocumentsData()
-    return { item: docs.documents.find((doc) => doc.id === id) ?? null }
+    const doc = docs.documents.find((d) => d.id === id)
+    if (!doc) return { item: null }
+    const isPrivileged = requester.role === "admin" || requester.role === "hr_manager"
+    const canAccess =
+      isPrivileged || doc.access === "public" || (doc.departmentId !== undefined && doc.departmentId === (requester.departmentId ?? null))
+    return { item: canAccess ? doc : null }
   },
 
   async createDocumentMetadata(payload: DocumentMetadataCreatePayload & { createdBy: string }) {

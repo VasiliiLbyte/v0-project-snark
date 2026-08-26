@@ -383,7 +383,7 @@ function DepartmentFormSheet({
             <Input
               id="dept-email"
               type="email"
-              placeholder="department@almacorgroup.ru"
+              placeholder="department@snark.ru"
               value={form.contactEmail}
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, contactEmail: event.target.value }))

@@ -69,7 +69,16 @@ export const users = pgTable("users", {
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-})
+},
+(table) => [
+  index("users_department_idx").on(table.departmentId),
+  index("users_search_trgm_idx").using(
+    "gin",
+    sql`${table.firstName} gin_trgm_ops`,
+    sql`${table.lastName} gin_trgm_ops`,
+    sql`${table.email} gin_trgm_ops`
+  ),
+])
 
 export const employeeProfiles = pgTable("employee_profiles", {
   userId: uuid("user_id")
@@ -119,7 +128,12 @@ export const documents = pgTable("documents", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-})
+},
+(table) => [
+  index("documents_category_created_idx").on(table.category, table.createdAt.desc().nullsFirst()),
+  index("documents_created_by_idx").on(table.createdBy),
+  index("documents_title_trgm_idx").using("gin", sql`${table.title} gin_trgm_ops`),
+])
 
 export const news = pgTable("news", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -133,7 +147,16 @@ export const news = pgTable("news", {
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-})
+},
+(table) => [
+  index("news_status_pinned_published_idx").on(
+    table.status,
+    table.isPinned.desc().nullsFirst(),
+    table.publishedAt.desc().nullsFirst(),
+    table.createdAt.desc().nullsFirst()
+  ),
+  index("news_author_idx").on(table.authorId),
+])
 
 export const vacations = pgTable("vacations", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -149,7 +172,17 @@ export const vacations = pgTable("vacations", {
   comment: text("comment"),
   approvedBy: uuid("approved_by").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-})
+},
+(table) => [
+  index("vacations_user_status_type_start_idx").on(
+    table.userId,
+    table.status,
+    table.type,
+    table.startDate.desc().nullsFirst()
+  ),
+  index("vacations_status_created_idx").on(table.status, table.createdAt.desc().nullsFirst()),
+  index("vacations_approved_by_idx").on(table.approvedBy),
+])
 
 export const refreshTokens = pgTable("refresh_tokens", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -187,7 +220,11 @@ export const tickets = pgTable("tickets", {
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-})
+},
+(table) => [
+  index("tickets_author_status_created_idx").on(table.authorId, table.status, table.createdAt.desc().nullsFirst()),
+  index("tickets_assignee_idx").on(table.assigneeId),
+])
 
 export const ticketCategories = pgTable("ticket_categories", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -224,7 +261,16 @@ export const knowledgeArticles = pgTable("knowledge_articles", {
   viewsCount: integer("views_count").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-})
+},
+(table) => [
+  index("knowledge_articles_pub_cat_updated_idx").on(
+    table.isPublished,
+    table.category,
+    table.updatedAt.desc().nullsFirst(),
+    table.createdAt.desc().nullsFirst()
+  ),
+  index("knowledge_articles_title_trgm_idx").using("gin", sql`${table.title} gin_trgm_ops`),
+])
 
 export const taskStatusEnum = pgEnum("task_status", [
   "new",
@@ -267,6 +313,8 @@ export const tasks = pgTable(
   (table) => [
     index("tasks_assignee_status_idx").on(table.assigneeId, table.status),
     index("tasks_parent_task_id_idx").on(table.parentTaskId),
+    index("tasks_creator_updated_idx").on(table.creatorId, table.updatedAt.desc().nullsFirst()),
+    index("tasks_title_trgm_idx").using("gin", sql`${table.title} gin_trgm_ops`),
   ]
 )
 
@@ -286,6 +334,7 @@ export const taskParticipants = pgTable(
   (table) => [
     unique("task_participants_task_user_role_idx").on(table.taskId, table.userId, table.role),
     index("task_participants_task_idx").on(table.taskId),
+    index("task_participants_user_idx").on(table.userId),
   ]
 )
 
@@ -320,17 +369,21 @@ export const taskLinks = pgTable(
   (table) => [unique("task_links_unique_idx").on(table.taskId, table.entityType, table.entityId)]
 )
 
-export const taskComments = pgTable("task_comments", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  taskId: uuid("task_id")
-    .notNull()
-    .references(() => tasks.id, { onDelete: "cascade" }),
-  authorId: uuid("author_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  body: text("body").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-})
+export const taskComments = pgTable(
+  "task_comments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("task_comments_task_created_idx").on(table.taskId, table.createdAt)]
+)
 
 export const taskAttachments = pgTable(
   "task_attachments",
@@ -417,6 +470,7 @@ export const chatChannelMembers = pgTable(
   },
   (table) => [
     uniqueIndex("chat_channel_members_channel_user_idx").on(table.channelId, table.userId),
+    index("chat_channel_members_user_idx").on(table.userId),
   ]
 )
 
@@ -439,7 +493,11 @@ export const chatMessages = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     editedAt: timestamp("edited_at", { withTimezone: true }),
   },
-  (table) => [index("chat_messages_channel_created_idx").on(table.channelId, table.createdAt)]
+  (table) => [
+    index("chat_messages_channel_created_idx").on(table.channelId, table.createdAt),
+    index("chat_messages_author_idx").on(table.authorId),
+    index("chat_messages_reply_to_idx").on(table.replyToId),
+  ]
 )
 
 export const notifications = pgTable(

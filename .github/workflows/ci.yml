@@ -92,7 +92,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dev tools
-        run: pip install ruff pytest pytest-asyncio
+        run: pip install ruff pytest pytest-asyncio pydantic pydantic-settings structlog fastapi celery "sqlalchemy[asyncio]" python-docx cryptography httpx jinja2 asyncpg python-multipart
 
       - name: Ruff check
         working-directory: services/protocols
@@ -100,4 +100,4 @@ jobs:
 
       - name: Pytest
         working-directory: services/protocols
-        run: pytest || test $? -eq 5
+        run: pytest
