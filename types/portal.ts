@@ -936,6 +936,16 @@ export interface ChatChannel {
   updatedAt: string
 }
 
+export interface ChatMessageAttachment {
+  key: string
+  name: string
+  size: number
+  mimeType: string
+}
+
+/** emoji → userIds who reacted */
+export type ChatReactionMap = Record<string, string[]>
+
 export interface ChatMessage {
   id: string
   channelId: string
@@ -946,6 +956,9 @@ export interface ChatMessage {
   replyToId: string | null
   replyToBody?: string | null
   linkedTaskId?: string | null
+  reactions?: ChatReactionMap
+  attachments?: ChatMessageAttachment[]
+  isPinned?: boolean
   createdAt: string
   editedAt: string | null
 }
@@ -960,6 +973,7 @@ export interface ChatChannelMember {
   position: string | null
   department: string | null
   joinedAt: string | null
+  lastReadAt?: string | null
 }
 
 export interface ChatChannelMembersResponse {
@@ -970,6 +984,8 @@ export interface ChatChannelMembersResponse {
 export interface ChatMessagesListResponse {
   items: ChatMessage[]
   channelId: string
+  /** lastReadAt до mark-read на этом запросе — для маркера «Новые». */
+  previousLastReadAt?: string | null
 }
 
 export interface ChatChannelCreatePayload {

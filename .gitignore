@@ -34,3 +34,9 @@ services/protocols/.env
 services/protocols/.env.local
 services/protocols/**/*.egg-info
 tests/e2e/.auth/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

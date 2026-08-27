@@ -62,17 +62,17 @@ export function DashboardStatsView({ stats }: DashboardStatsViewProps) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, delay: index * 0.06, ease: "easeOut" }}
             >
-              <Card className="flex items-center gap-4 p-4 transition-shadow hover:shadow-md">
+              <div className="flex flex-row items-center gap-4 rounded-xl border bg-card p-4 text-card-foreground shadow-sm transition-shadow hover:shadow-md">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
-                  <Icon className="h-5 w-5" />
+                  <Icon className="h-5 w-5" aria-hidden />
                 </div>
-                <div className="min-w-0">
-                  <p className="text-2xl font-bold tabular-nums text-foreground">
+                <div className="min-w-0 flex-1 text-left">
+                  <p className="text-2xl font-bold leading-none tabular-nums text-foreground">
                     <AnimatedNumber value={kpi.value} />
                   </p>
-                  <p className="truncate text-sm text-muted-foreground">{kpi.label}</p>
+                  <p className="mt-1 truncate text-sm text-muted-foreground">{kpi.label}</p>
                 </div>
-              </Card>
+              </div>
             </motion.div>
           )
         })}

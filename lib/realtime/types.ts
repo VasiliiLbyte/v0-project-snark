@@ -1,5 +1,9 @@
 import type { ChatMessage } from "@/types/portal"
 
+export type ChatPresenceStatus = "online" | "away" | "offline"
+
+export type ChatMessageReactions = Record<string, string[]>
+
 export type RealtimeEvent =
   | {
       type: "message.new"
@@ -35,4 +39,31 @@ export type RealtimeEvent =
         entityId: string | null
         createdAt: string
       }
+    }
+  | {
+      type: "typing"
+      channelId: string
+      userId: string
+      userName: string
+      memberIds: string[]
+    }
+  | {
+      type: "presence"
+      userId: string
+      status: ChatPresenceStatus
+      memberIds?: string[]
+    }
+  | {
+      type: "read"
+      channelId: string
+      userId: string
+      lastReadAt: string
+      memberIds: string[]
+    }
+  | {
+      type: "reaction"
+      channelId: string
+      messageId: string
+      reactions: ChatMessageReactions
+      memberIds: string[]
     }

@@ -74,9 +74,10 @@ test.describe("ACL /admin — employee (негатив)", () => {
   test.use({ storageState: storageStateFor("employee") })
 
   for (const path of ["/admin", "/admin/vacations", "/admin/tickets", "/admin/users"]) {
-    test(`employee: ${path} → 403 JSON (middleware)`, async ({ page }) => {
+    test(`employee: ${path} → 403 HTML /forbidden (middleware A-6)`, async ({ page }) => {
       const response = await page.goto(path)
       expect(response?.status()).toBe(403)
+      await expect(page.getByRole("heading", { name: FORBIDDEN_TEXT })).toBeVisible()
       expect(await response?.text()).toContain(FORBIDDEN_TEXT)
     })
   }

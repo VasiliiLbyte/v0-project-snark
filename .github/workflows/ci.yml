@@ -39,6 +39,7 @@ jobs:
               - 'eslint.config.mjs'
               - 'vitest.config.ts'
               - 'drizzle.config.ts'
+              - 'playwright.config.ts'
               - 'postcss.config.mjs'
               - 'components.json'
               - 'docker-compose.yml'
@@ -77,6 +78,96 @@ jobs:
 
       - name: Lint
         run: pnpm lint
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.portal == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: portal_ci
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: portal_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U portal_ci -d portal_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: true
+      DATABASE_URL: postgres://portal_ci:ci_password@localhost:5432/portal_ci
+      USE_MOCK_DB: "false"
+      COOKIE_SECURE: "false"
+      JWT_ACCESS_SECRET: ci-only-access-secret-not-for-prod-32chars
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-not-for-prod-32chars
+      DEV_ADMIN_EMAIL: admin@snark.ru
+      DEV_ADMIN_PASSWORD: CiAdminPass-2026-E2E
+      DEV_HR_EMAIL: hr@snark.ru
+      DEV_HR_PASSWORD: CiHrPass-2026-E2E
+      DEV_EMPLOYEE_EMAIL: employee@snark.ru
+      DEV_EMPLOYEE_PASSWORD: CiEmployeePass-2026-E2E
+      DEMO_PASSWORD: CiDemoPass-2026-E2E
+      INTERNAL_TOKEN: ci-only-internal-token
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Write .env.local
+        run: |
+          {
+            echo "DATABASE_URL=${DATABASE_URL}"
+            echo "USE_MOCK_DB=false"
+            echo "COOKIE_SECURE=false"
+            echo "JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET}"
+            echo "JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}"
+            echo "DEV_ADMIN_EMAIL=${DEV_ADMIN_EMAIL}"
+            echo "DEV_ADMIN_PASSWORD=${DEV_ADMIN_PASSWORD}"
+            echo "DEV_HR_EMAIL=${DEV_HR_EMAIL}"
+            echo "DEV_HR_PASSWORD=${DEV_HR_PASSWORD}"
+            echo "DEV_EMPLOYEE_EMAIL=${DEV_EMPLOYEE_EMAIL}"
+            echo "DEV_EMPLOYEE_PASSWORD=${DEV_EMPLOYEE_PASSWORD}"
+            echo "DEMO_PASSWORD=${DEMO_PASSWORD}"
+            echo "INTERNAL_TOKEN=${INTERNAL_TOKEN}"
+          } > .env.local
+
+      - name: Migrate database
+        run: pnpm db:migrate
+
+      - name: Seed users and activity
+        run: pnpm seed:dev-users && pnpm db:seed && pnpm seed:activity
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E
+        run: npx playwright test
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
 
   protocols:
     needs: changes

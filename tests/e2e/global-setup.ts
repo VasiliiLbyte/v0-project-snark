@@ -3,6 +3,7 @@ import { request } from "@playwright/test"
 import {
   ROLES,
   credentialsFor,
+  e2eBaseURL,
   loadEnv,
   STORAGE_STATE_DIR,
   storageStateFor,
@@ -19,7 +20,7 @@ export default async function globalSetup(): Promise<void> {
 
   for (const role of ROLES) {
     const { email, password } = credentialsFor(role)
-    const context = await request.newContext({ baseURL: "http://localhost:3000" })
+    const context = await request.newContext({ baseURL: e2eBaseURL() })
     try {
       const response = await context.post("/api/auth/login", {
         data: { email, password },

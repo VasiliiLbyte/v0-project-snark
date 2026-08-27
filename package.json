@@ -11,12 +11,14 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "vitest run tests/auth",
+    "test:e2e:playwright": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed-demo.ts",
     "seed:dev-users": "tsx scripts/seed-dev-users.ts",
     "cleanup:data": "tsx scripts/cleanup-data.ts",
+    "cleanup:chat-test": "tsx scripts/cleanup-chat-test-channels.ts",
     "init:users": "tsx scripts/seed-dev-users.ts",
     "smoke:iter5": "tsx scripts/smoke-iteration5.ts",
     "seed:content": "tsx scripts/seed-content.ts",
@@ -85,6 +87,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.62.1",
     "@tailwindcss/postcss": "^4.2.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",

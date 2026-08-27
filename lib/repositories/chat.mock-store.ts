@@ -260,11 +260,13 @@ export function mockRemoveChannelMembers(
   return enrichChannel(channel, actorUserId)
 }
 
-export function mockMarkChannelRead(channelId: string, userId: string): void {
+export function mockMarkChannelRead(channelId: string, userId: string): string | null {
   const membership = memberships.find(
     (item) => item.channelId === channelId && item.userId === userId
   )
+  const previous = membership?.lastReadAt ?? null
   if (membership) membership.lastReadAt = new Date().toISOString()
+  return previous
 }
 
 export function mockListMessages(channelId: string, userId: string, limit = 50): ChatMessage[] {

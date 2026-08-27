@@ -42,6 +42,18 @@ export function makeDirectKey(userA: string, userB: string): string {
   return [userA, userB].sort().join(":")
 }
 
+type MessageMetadata = {
+  taskId?: string
+  reactions?: Record<string, string[]>
+  attachments?: Array<{ key: string; name: string; size: number; mimeType: string }>
+  isPinned?: boolean
+}
+
+function parseMetadata(metadata: unknown): MessageMetadata {
+  if (!metadata || typeof metadata !== "object") return {}
+  return metadata as MessageMetadata
+}
+
 function mapMessage(row: {
   id: string
   channelId: string
@@ -53,9 +65,11 @@ function mapMessage(row: {
   replyToId?: string | null
   replyToBody?: string | null
   linkedTaskId?: string | null
+  metadata?: unknown
   createdAt: Date
   editedAt: Date | null
 }): ChatMessage {
+  const meta = parseMetadata(row.metadata)
   return {
     id: row.id,
     channelId: row.channelId,
@@ -65,16 +79,28 @@ function mapMessage(row: {
     messageType: (row.messageType ?? "user") as ChatMessageType,
     replyToId: row.replyToId ?? null,
     replyToBody: row.replyToBody ?? null,
-    linkedTaskId: row.linkedTaskId ?? null,
+    linkedTaskId: row.linkedTaskId ?? meta.taskId ?? null,
+    reactions: meta.reactions ?? {},
+    attachments: meta.attachments ?? [],
+    isPinned: Boolean(meta.isPinned),
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt ? row.editedAt.toISOString() : null,
   }
 }
 
 function parseLinkedTaskId(metadata: unknown): string | null {
-  if (!metadata || typeof metadata !== "object") return null
-  const taskId = (metadata as { taskId?: unknown }).taskId
-  return typeof taskId === "string" ? taskId : null
+  return parseMetadata(metadata).taskId ?? null
+}
+
+async function publishReadEvent(channelId: string, userId: string, lastReadAt: Date): Promise<void> {
+  const memberIds = await listChannelMemberIds(channelId)
+  getRealtimeBus().publish({
+    type: "read",
+    channelId,
+    userId,
+    lastReadAt: lastReadAt.toISOString(),
+    memberIds,
+  })
 }
 
 function canBypassEditWindow(role?: UserRole): boolean {
@@ -276,15 +302,19 @@ export async function listChannelMessages(
   limit = 50
 ): Promise<ChatMessagesListResponse> {
   if (isMockDb()) {
-    mockMarkChannelRead(channelId, userId)
+    const previousLastReadAt = mockMarkChannelRead(channelId, userId)
     return {
       channelId,
       items: mockListMessages(channelId, userId, limit),
+      previousLastReadAt,
     }
   }
 
   const [membership] = await db
-    .select({ id: chatChannelMembers.id })
+    .select({
+      id: chatChannelMembers.id,
+      lastReadAt: chatChannelMembers.lastReadAt,
+    })
     .from(chatChannelMembers)
     .where(and(eq(chatChannelMembers.channelId, channelId), eq(chatChannelMembers.userId, userId)))
     .limit(1)
@@ -292,6 +322,10 @@ export async function listChannelMessages(
   if (!membership) {
     throw new Error("Нет доступа к каналу")
   }
+
+  const previousLastReadAt = membership.lastReadAt
+    ? new Date(membership.lastReadAt).toISOString()
+    : null
 
   const rows = await db
     .select({
@@ -315,13 +349,16 @@ export async function listChannelMessages(
     .orderBy(desc(chatMessages.createdAt))
     .limit(limit)
 
+  const readAt = new Date()
   await db
     .update(chatChannelMembers)
-    .set({ lastReadAt: new Date() })
+    .set({ lastReadAt: readAt })
     .where(and(eq(chatChannelMembers.channelId, channelId), eq(chatChannelMembers.userId, userId)))
+  await publishReadEvent(channelId, userId, readAt)
 
   return {
     channelId,
+    previousLastReadAt,
     items: rows.reverse().map((row) =>
       mapMessage({
         id: row.id,
@@ -334,6 +371,7 @@ export async function listChannelMessages(
         replyToId: row.replyToId,
         replyToBody: row.replyToBody,
         linkedTaskId: parseLinkedTaskId(row.metadata),
+        metadata: row.metadata,
         createdAt: row.createdAt,
         editedAt: row.editedAt,
       })
@@ -405,21 +443,28 @@ export async function sendMessage(
     replyToId?: string | null
     messageType?: ChatMessageType
     mentionIds?: string[]
+    attachments?: Array<{ key: string; name: string; size: number; mimeType: string }>
   }
 ): Promise<ChatMessage> {
   assertMessageRateLimit(userId)
 
   if (isMockDb()) {
     const message = mockSendMessage(channelId, userId, body, options)
+    const withMeta = {
+      ...message,
+      attachments: options?.attachments ?? message.attachments ?? [],
+    }
     const memberIds = await listChannelMemberIds(channelId)
     getRealtimeBus().publish({
       type: "message.new",
       channelId,
-      message,
+      message: withMeta,
       memberIds,
     })
     await notifyMentions(channelId, userId, body, options?.mentionIds ?? [], memberIds)
-    return message
+    const readAt = new Date()
+    await publishReadEvent(channelId, userId, readAt)
+    return withMeta
   }
 
   const [membership] = await db
@@ -432,6 +477,11 @@ export async function sendMessage(
     throw new Error("Нет доступа к каналу")
   }
 
+  const initialMeta: MessageMetadata | null =
+    options?.attachments && options.attachments.length > 0
+      ? { attachments: options.attachments }
+      : null
+
   const [inserted] = await db
     .insert(chatMessages)
     .values({
@@ -440,15 +490,18 @@ export async function sendMessage(
       body,
       messageType: options?.messageType ?? "user",
       replyToId: options?.replyToId ?? null,
+      metadata: initialMeta,
     })
     .returning({ id: chatMessages.id })
 
   await db.update(chatChannels).set({ updatedAt: new Date() }).where(eq(chatChannels.id, channelId))
 
+  const readAt = new Date()
   await db
     .update(chatChannelMembers)
-    .set({ lastReadAt: new Date() })
+    .set({ lastReadAt: readAt })
     .where(and(eq(chatChannelMembers.channelId, channelId), eq(chatChannelMembers.userId, userId)))
+  await publishReadEvent(channelId, userId, readAt)
 
   const [row] = await db
     .select({
@@ -849,6 +902,7 @@ export async function listChannelMembers(
       positionTitle: employeeProfiles.positionTitle,
       departmentName: departments.name,
       joinedAt: chatChannelMembers.joinedAt,
+      lastReadAt: chatChannelMembers.lastReadAt,
     })
     .from(chatChannelMembers)
     .innerJoin(users, eq(users.id, chatChannelMembers.userId))
@@ -863,6 +917,289 @@ export async function listChannelMembers(
       position: row.positionTitle ?? null,
       department: row.departmentName ?? null,
       joinedAt: row.joinedAt ? new Date(row.joinedAt).toISOString() : null,
+      lastReadAt: row.lastReadAt ? new Date(row.lastReadAt).toISOString() : null,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "ru"))
 }
+
+export async function publishTypingSignal(
+  channelId: string,
+  userId: string,
+  userName: string
+): Promise<void> {
+  const memberIds = await listChannelMemberIds(channelId)
+  if (!memberIds.includes(userId)) {
+    throw new Error("Нет доступа к каналу")
+  }
+  getRealtimeBus().publish({
+    type: "typing",
+    channelId,
+    userId,
+    userName,
+    memberIds,
+  })
+}
+
+export async function publishUserPresence(
+  userId: string,
+  status: "online" | "away" | "offline"
+): Promise<void> {
+  let memberIds: string[] | undefined
+  try {
+    if (!isMockDb()) {
+      const channelIds = await db
+        .select({ channelId: chatChannelMembers.channelId })
+        .from(chatChannelMembers)
+        .where(eq(chatChannelMembers.userId, userId))
+      if (channelIds.length > 0) {
+        const peers = await db
+          .selectDistinct({ userId: chatChannelMembers.userId })
+          .from(chatChannelMembers)
+          .where(
+            inArray(
+              chatChannelMembers.channelId,
+              channelIds.map((row) => row.channelId)
+            )
+          )
+        memberIds = peers.map((row) => row.userId)
+      }
+    }
+  } catch {
+    memberIds = undefined
+  }
+  getRealtimeBus().publish({
+    type: "presence",
+    userId,
+    status,
+    memberIds,
+  })
+}
+
+const ALLOWED_REACTION_EMOJIS = new Set(["👍", "❤️", "😂", "😮", "😢", "🙏"])
+
+export async function toggleMessageReaction(
+  channelId: string,
+  messageId: string,
+  userId: string,
+  emoji: string
+): Promise<ChatMessage> {
+  if (!ALLOWED_REACTION_EMOJIS.has(emoji)) {
+    throw new Error("Недопустимая реакция")
+  }
+
+  const memberIds = await listChannelMemberIds(channelId)
+  if (!memberIds.includes(userId)) {
+    throw new Error("Нет доступа к каналу")
+  }
+
+  if (isMockDb()) {
+    const existing = mockGetMessageById(messageId)
+    if (!existing || existing.channelId !== channelId) throw new Error("Сообщение не найдено")
+    const reactions = { ...(existing.reactions ?? {}) }
+    const list = new Set(reactions[emoji] ?? [])
+    if (list.has(userId)) list.delete(userId)
+    else list.add(userId)
+    if (list.size === 0) delete reactions[emoji]
+    else reactions[emoji] = Array.from(list)
+    const updated = { ...existing, reactions }
+    getRealtimeBus().publish({
+      type: "reaction",
+      channelId,
+      messageId,
+      reactions,
+      memberIds,
+    })
+    getRealtimeBus().publish({
+      type: "message.updated",
+      channelId,
+      message: updated,
+      memberIds,
+    })
+    return updated
+  }
+
+  const [row] = await db
+    .select({
+      id: chatMessages.id,
+      channelId: chatMessages.channelId,
+      authorId: chatMessages.authorId,
+      authorFirstName: author.firstName,
+      authorLastName: author.lastName,
+      body: chatMessages.body,
+      messageType: chatMessages.messageType,
+      replyToId: chatMessages.replyToId,
+      metadata: chatMessages.metadata,
+      createdAt: chatMessages.createdAt,
+      editedAt: chatMessages.editedAt,
+    })
+    .from(chatMessages)
+    .innerJoin(author, eq(author.id, chatMessages.authorId))
+    .where(and(eq(chatMessages.id, messageId), eq(chatMessages.channelId, channelId)))
+    .limit(1)
+
+  if (!row) throw new Error("Сообщение не найдено")
+
+  const meta = parseMetadata(row.metadata)
+  const reactions = { ...(meta.reactions ?? {}) }
+  const list = new Set(reactions[emoji] ?? [])
+  if (list.has(userId)) list.delete(userId)
+  else list.add(userId)
+  if (list.size === 0) delete reactions[emoji]
+  else reactions[emoji] = Array.from(list)
+
+  const nextMeta = { ...meta, reactions }
+  await db
+    .update(chatMessages)
+    .set({ metadata: nextMeta })
+    .where(eq(chatMessages.id, messageId))
+
+  const message = mapMessage({ ...row, metadata: nextMeta })
+  getRealtimeBus().publish({
+    type: "reaction",
+    channelId,
+    messageId,
+    reactions,
+    memberIds,
+  })
+  getRealtimeBus().publish({
+    type: "message.updated",
+    channelId,
+    message,
+    memberIds,
+  })
+  return message
+}
+
+export async function setMessagePinned(
+  channelId: string,
+  messageId: string,
+  userId: string,
+  isPinned: boolean
+): Promise<ChatMessage> {
+  const memberIds = await listChannelMemberIds(channelId)
+  if (!memberIds.includes(userId)) {
+    throw new Error("Нет доступа к каналу")
+  }
+
+  if (isMockDb()) {
+    const existing = mockGetMessageById(messageId)
+    if (!existing || existing.channelId !== channelId) throw new Error("Сообщение не найдено")
+    const updated = { ...existing, isPinned }
+    getRealtimeBus().publish({
+      type: "message.updated",
+      channelId,
+      message: updated,
+      memberIds,
+    })
+    return updated
+  }
+
+  const [row] = await db
+    .select({
+      id: chatMessages.id,
+      channelId: chatMessages.channelId,
+      authorId: chatMessages.authorId,
+      authorFirstName: author.firstName,
+      authorLastName: author.lastName,
+      body: chatMessages.body,
+      messageType: chatMessages.messageType,
+      replyToId: chatMessages.replyToId,
+      metadata: chatMessages.metadata,
+      createdAt: chatMessages.createdAt,
+      editedAt: chatMessages.editedAt,
+    })
+    .from(chatMessages)
+    .innerJoin(author, eq(author.id, chatMessages.authorId))
+    .where(and(eq(chatMessages.id, messageId), eq(chatMessages.channelId, channelId)))
+    .limit(1)
+
+  if (!row) throw new Error("Сообщение не найдено")
+
+  const meta = parseMetadata(row.metadata)
+  const nextMeta = { ...meta, isPinned }
+  await db
+    .update(chatMessages)
+    .set({ metadata: nextMeta })
+    .where(eq(chatMessages.id, messageId))
+
+  const message = mapMessage({ ...row, metadata: nextMeta })
+  getRealtimeBus().publish({
+    type: "message.updated",
+    channelId,
+    message,
+    memberIds,
+  })
+  return message
+}
+
+export async function attachFilesToMessage(
+  channelId: string,
+  messageId: string,
+  userId: string,
+  attachments: Array<{ key: string; name: string; size: number; mimeType: string }>
+): Promise<ChatMessage> {
+  const memberIds = await listChannelMemberIds(channelId)
+  if (!memberIds.includes(userId)) {
+    throw new Error("Нет доступа к каналу")
+  }
+
+  if (isMockDb()) {
+    const existing = mockGetMessageById(messageId)
+    if (!existing || existing.channelId !== channelId) throw new Error("Сообщение не найдено")
+    if (existing.authorId !== userId) throw new Error("Можно прикреплять только к своим сообщениям")
+    const updated = {
+      ...existing,
+      attachments: [...(existing.attachments ?? []), ...attachments],
+    }
+    getRealtimeBus().publish({
+      type: "message.updated",
+      channelId,
+      message: updated,
+      memberIds,
+    })
+    return updated
+  }
+
+  const [row] = await db
+    .select({
+      id: chatMessages.id,
+      channelId: chatMessages.channelId,
+      authorId: chatMessages.authorId,
+      authorFirstName: author.firstName,
+      authorLastName: author.lastName,
+      body: chatMessages.body,
+      messageType: chatMessages.messageType,
+      replyToId: chatMessages.replyToId,
+      metadata: chatMessages.metadata,
+      createdAt: chatMessages.createdAt,
+      editedAt: chatMessages.editedAt,
+    })
+    .from(chatMessages)
+    .innerJoin(author, eq(author.id, chatMessages.authorId))
+    .where(and(eq(chatMessages.id, messageId), eq(chatMessages.channelId, channelId)))
+    .limit(1)
+
+  if (!row) throw new Error("Сообщение не найдено")
+  if (row.authorId !== userId) throw new Error("Можно прикреплять только к своим сообщениям")
+
+  const meta = parseMetadata(row.metadata)
+  const nextMeta = {
+    ...meta,
+    attachments: [...(meta.attachments ?? []), ...attachments],
+  }
+  await db
+    .update(chatMessages)
+    .set({ metadata: nextMeta })
+    .where(eq(chatMessages.id, messageId))
+
+  const message = mapMessage({ ...row, metadata: nextMeta })
+  getRealtimeBus().publish({
+    type: "message.updated",
+    channelId,
+    message,
+    memberIds,
+  })
+  return message
+}
+
+export { listChannelMemberIds }

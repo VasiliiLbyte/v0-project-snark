@@ -17,9 +17,12 @@ test.describe("Сквозные сценарии авторизации", () => 
   })
 
   test("неверный пароль → текст ошибки на /login", async ({ page }) => {
+    const { email } = credentialsFor("employee")
     await page.goto("/login")
-    await page.getByLabel("Email").fill(credentialsFor("employee").email)
-    await page.getByLabel("Пароль").fill("wrong-password-42")
+    await expect(page.getByRole("heading", { name: "Вход в корпоративный портал" })).toBeVisible()
+    await page.locator("#email").fill(email)
+    await page.locator("#password").fill("wrong-password-42")
+    await expect(page.locator("#email")).toHaveValue(email)
     await page.getByRole("button", { name: "Войти" }).click()
     await expect(page.getByText("Неверный email или пароль")).toBeVisible()
   })
@@ -32,7 +35,7 @@ test.describe("Сквозные сценарии авторизации", () => 
     await page.goto("/dashboard")
     await expect(page.locator("h1")).toBeVisible()
 
-    await page.getByRole("button", { name: "Выйти" }).click()
+    await page.getByRole("button", { name: /Выйти/ }).click()
     await expect(page).toHaveURL(/\/login/)
 
     const api = await apiWithoutAuth(request)

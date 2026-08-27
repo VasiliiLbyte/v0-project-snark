@@ -10,7 +10,7 @@
  * Demo-сотрудники (scripts/seed-demo.ts, роль employee) используют DEMO_PASSWORD.
  */
 import path from "node:path"
-import type { BrowserContext, Page, APIRequestContext } from "@playwright/test"
+import { request as playwrightRequest, type BrowserContext, type Page, type APIRequestContext } from "@playwright/test"
 
 export const ROLES = ["admin", "hr_manager", "employee"] as const
 export type Role = (typeof ROLES)[number]
@@ -36,6 +36,15 @@ export function loadEnv(): void {
     )
   }
   envLoaded = true
+}
+
+/** Base URL для API/globalSetup — согласован с playwright.config (PORT / BASE_URL). */
+export function e2eBaseURL(): string {
+  loadEnv()
+  const fromEnv = process.env.BASE_URL?.trim()
+  if (fromEnv) return fromEnv.replace(/\/$/, "")
+  const port = Number(process.env.PORT ?? 3000)
+  return `http://localhost:${port}`
 }
 
 const CREDENTIAL_ENV: Record<
@@ -113,28 +122,51 @@ export async function loginViaApi(
 /** Вход через UI: /login → #email / #password → кнопка «Войти» → /dashboard. */
 export async function loginViaUi(page: Page, credentials: Credentials): Promise<void> {
   await page.goto("/login")
-  await page.getByLabel("Email").fill(credentials.email)
-  await page.getByLabel("Пароль").fill(credentials.password)
+  await page.getByRole("heading", { name: "Вход в корпоративный портал" }).waitFor()
+  const email = page.locator("#email")
+  const password = page.locator("#password")
+  await email.fill(credentials.email)
+  await password.fill(credentials.password)
   await page.getByRole("button", { name: "Войти" }).click()
   await page.waitForURL("**/dashboard")
 }
 
 /** API-контекст с куками конкретной роли (storageState из global-setup). */
 export async function apiAs(
-  request: APIRequestContext,
+  _request: APIRequestContext,
   role: Role
 ): Promise<APIRequestContext> {
   loadEnv()
-  return request.newContext({
-    baseURL: "http://localhost:3000",
+  // Фикстура request — APIRequestContext без newContext; создаём через playwrightRequest.
+  return playwrightRequest.newContext({
+    baseURL: e2eBaseURL(),
     storageState: storageStateFor(role),
   })
 }
 
+/**
+ * Свежий API-контекст: POST /api/auth/login (не storageState).
+ * Обход D-2 — устаревший access JWT после длинного Playwright-прогона.
+ */
+export async function apiLoggedInAs(role: Role): Promise<APIRequestContext> {
+  loadEnv()
+  const ctx = await playwrightRequest.newContext({ baseURL: e2eBaseURL() })
+  const creds = credentialsFor(role)
+  const res = await ctx.post("/api/auth/login", {
+    data: { email: creds.email, password: creds.password },
+  })
+  if (!res.ok()) {
+    const body = await res.text()
+    await ctx.dispose()
+    throw new Error(`[e2e] apiLoggedInAs(${role}) login failed: ${res.status()} ${body}`)
+  }
+  return ctx
+}
+
 /** API-контекст без куки — для негативных 401-проверок. */
-export async function apiWithoutAuth(request: APIRequestContext): Promise<APIRequestContext> {
-  return request.newContext({
-    baseURL: "http://localhost:3000",
+export async function apiWithoutAuth(_request: APIRequestContext): Promise<APIRequestContext> {
+  return playwrightRequest.newContext({
+    baseURL: e2eBaseURL(),
     storageState: { cookies: [], origins: [] },
   })
 }

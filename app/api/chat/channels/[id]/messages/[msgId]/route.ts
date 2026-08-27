@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireAuth, type AuthError } from "@/lib/auth/request-auth"
 import { writeAuditLog } from "@/lib/audit/log"
-import { deleteMessage, updateMessage } from "@/lib/repositories/chat.repository"
+import { deleteMessage, setMessagePinned, updateMessage } from "@/lib/repositories/chat.repository"
 import { apiErrorSchema, chatMessageSchema } from "@/lib/validators/portal"
 import { z } from "zod"
 
-const updateSchema = z.object({
-  body: z.string().trim().min(1).max(10000),
-})
+const updateSchema = z
+  .object({
+    body: z.string().trim().min(1).max(10000).optional(),
+    isPinned: z.boolean().optional(),
+  })
+  .refine((value) => value.body !== undefined || value.isPinned !== undefined, {
+    message: "Укажите body или isPinned",
+  })
 
 interface RouteContext {
   params: Promise<{ id: string; msgId: string }>
@@ -26,10 +31,24 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       )
     }
 
-    const item = await updateMessage(id, msgId, auth.userId, parsed.data.body, auth.role)
+    let item
+    if (parsed.data.isPinned !== undefined && parsed.data.body === undefined) {
+      item = await setMessagePinned(id, msgId, auth.userId, parsed.data.isPinned)
+    } else if (parsed.data.body !== undefined) {
+      item = await updateMessage(id, msgId, auth.userId, parsed.data.body, auth.role)
+      if (parsed.data.isPinned !== undefined) {
+        item = await setMessagePinned(id, msgId, auth.userId, parsed.data.isPinned)
+      }
+    } else {
+      return NextResponse.json(
+        apiErrorSchema.parse({ error: "Некорректное сообщение", code: "INVALID_PAYLOAD" }),
+        { status: 400 }
+      )
+    }
+
     await writeAuditLog({
       userId: auth.userId,
-      action: "user:chat:edit-message",
+      action: parsed.data.body !== undefined ? "user:chat:edit-message" : "user:chat:pin-message",
       resourceType: "chat_messages",
       resourceId: item.id,
       statusCode: 200,

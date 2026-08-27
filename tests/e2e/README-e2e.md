@@ -6,25 +6,34 @@
 
 | Файл | Назначение |
 |---|---|
-| `playwright.config.ts` | baseURL `http://localhost:3000`, проект `chromium`, `webServer` = `pnpm dev`, `globalSetup` = логин всех ролей |
+| `playwright.config.ts` | baseURL `http://localhost:3000`, проект `chromium`, `webServer` = `npx pnpm@9.15.4 dev`, `globalSetup` = логин всех ролей |
 | `global-setup.ts` | Вход через `POST /api/auth/login` для admin/hr_manager/employee, storageState → `tests/e2e/.auth/*.json` |
-| `helpers/auth.ts` | `credentialsFor(role)`, `loginViaApi`, `loginViaUi`, `apiAs`, `apiWithoutAuth`, demo-учётки |
+| `helpers/auth.ts` | `credentialsFor(role)`, `loginViaApi`, `loginViaUi`, `apiAs`, `apiLoggedInAs`, `apiWithoutAuth`, demo-учётки |
 | `acl.admin.spec.ts` | `/admin*`: admin/hr позитив, employee → 403, API-границы (`/api/admin/users` — только admin) |
 | `acl.modules.spec.ts` | dashboard/tasks/chat/profile для всех ролей + негатив без сессии (401 API, `/login`) |
 | `acl.vacations-tickets.spec.ts` | Отпуска (profile-вкладка + API) и заявки (`/support`) + 403 на админских API |
+| `acl.write.spec.ts` | Mutation-ACL: чужие задачи 404, chat 403, assignee DELETE 403 / PATCH+comment OK |
 | `auth.spec.ts` | Сквозные: login UI, неверный пароль, logout, 401 без куки, refresh |
+| `journeys.spec.ts` | Product journeys: задача, чат+SSE, заявка, отпуск (4 сценария) |
+| `helpers/dates.ts` | `workingVacationRange()` — Mon–Wed, offset +21d |
+| `helpers/chat.ts` | `credentialsForDemo()`, `loginDemoContext()`, `waitForChatSse()`, `createDirectChannel()` |
+| `helpers/acl-write.ts` | `setupAclWriteFixtures()` — foreign/owned task + private channel |
+| `helpers/toast.ts` | `expectToast(page, title)` |
 
 ## Установка (однократно, решение оператора — ~300 МБ браузеров)
 
 Playwright **не установлен** в проекте (нет в devDependencies) — каркас подготовлен, но пакеты и браузеры ставит оператор:
 
 ```bash
-pnpm add -D @playwright/test        # в корне репозитория
-npx playwright install chromium      # ~300 МБ; можно --with-deps на CI/Linux
+npx pnpm@9.15.4 add -D @playwright/test   # в корне репозитория
+npx playwright install chromium             # ~300 МБ; можно --with-deps на CI/Linux
 ```
 
-> `tests/e2e/.auth/` создаётся globalSetup'ом в рантайме — добавьте его в `.gitignore`
-> (например, строку `tests/e2e/.auth/`), чтобы storageState с токенами не попал в git.
+> `tests/e2e/.auth/` создаётся globalSetup'ом в рантайме и уже в `.gitignore`
+> (`tests/e2e/.auth/`), чтобы storageState с токенами не попал в git.
+>
+> `baseURL` берётся из `PORT` / `BASE_URL` (`helpers/auth.ts` → `e2eBaseURL()`),
+> согласованно в `playwright.config.ts`, `global-setup.ts` и API-хелперах.
 
 ## Подготовка учёток (перед первым прогоном)
 
@@ -36,6 +45,7 @@ npx playwright install chromium      # ~300 МБ; можно --with-deps на CI
    docker compose up -d db          # или имеющийся Postgres из DATABASE_URL
    pnpm db:seed                     # demo-сотрудники (роль employee, пароль DEMO_PASSWORD)
    pnpm seed:dev-users              # admin@snark.ru / hr@snark.ru / employee@snark.ru
+   pnpm seed:activity               # tasks/tickets/vacations для journey и ACL
    ```
 3. Учётки, которые E2E использует автоматически:
    - admin — `DEV_ADMIN_EMAIL` (по умолчанию `admin@snark.ru`)
@@ -65,7 +75,65 @@ npx playwright show-report          # HTML-отчёт после прогона
 ## Известные особенности (проверено по коду 2026-08-25)
 
 - Страницы без сессии: middleware редиректит на `/login`; API — `401` (`requireAuth`).
-- `/admin*` для employee: middleware возвращает **JSON 403** `{"error":"Недостаточно прав доступа"}` (спеки проверяют status + текст).
+- `/admin*` для employee: middleware делает **rewrite на `/forbidden` со status 403** (HTML, heading «Недостаточно прав доступа») — не сырой JSON (A-6).
 - `/admin/tickets` для hr_manager: page-level guard редиректит на `/admin`; API `/api/admin/tickets` — только `admin` (403 для hr/employee).
 - `/admin/vacations` и `/api/admin/vacations` — `admin` + `hr_manager`.
 - Вкладка «Отпуск» — на `/profile` (кастомные кнопки-табы, не radix), остаток дней грузится из `/api/vacations/balance`.
+
+## Product journeys (`journeys.spec.ts`)
+
+Перед прогоном (помимо dev-учёток):
+
+```bash
+npx pnpm@9.15.4 db:seed          # demo-сотрудники; обязателен DEMO_PASSWORD в .env.local
+npx pnpm@9.15.4 seed:activity    # baseline tasks/tickets/vacations
+```
+
+| Сценарий | Роль / контекст | Ключевые селекторы |
+|---|---|---|
+| Задача | employee storageState | `#task-title`, «Поставить задачу», «Начать», «Комментарий...» |
+| Чат + SSE | employee (A) + demo `i.ivanov@snark.ru` (B) | `#employee-search`, два browser context, B подключает SSE до DM, fallback `?channel=` |
+| Заявка | employee | `#ticket-subject`, `#ticket-description`, «Отправить заявку» |
+| Отпуск | employee | tab «Отпуск», `#vacation-start` / `#vacation-end`, badge «На согласовании» |
+
+Journey-тесты перед каждым сценарием обновляют сессию через `loginViaApi` (обход D-2: устаревший access JWT после длинного ACL-прогона). Для чата peer на стороне demo отображается как **«Сидоров Иван»** (не «Иван Сидоров»).
+
+Запуск только journey: `DEMO_PASSWORD=… npx playwright test journeys`
+
+## ACL write (`acl.write.spec.ts`)
+
+API-only mutation-матрица (без UI). Fixtures в `beforeAll` через `apiLoggedInAs` (свежий login, не disk storageState):
+
+| Ресурс | Создание |
+|---|---|
+| `foreignTaskId` | admin `POST /api/tasks` assignee=admin |
+| `ownedTaskId` | admin `POST /api/tasks` assignee=employee |
+| `foreignChannelId` | admin `POST /api/chat/channels` group, `memberIds: []` |
+
+| Поверхность | Чужой ресурс | Код |
+|---|---|---|
+| Tasks | нет доступа | **404** `NOT_FOUND` (скрытие существования) |
+| Tasks | assignee DELETE | **403** `FORBIDDEN` |
+| Tasks | assignee PATCH / comment / participants | **200** / **201** / **200** |
+| Chat | не член канала | **403** `FORBIDDEN` |
+
+Зависимости: `USE_MOCK_DB=false`, `pnpm seed:dev-users` (+ опционально `seed:activity`).  
+Запуск: `npx playwright test acl.write`
+
+Ожидаемый гейт: **63 passed** (52 ACL/auth/journeys + 11 acl.write).
+
+## E2E в CI
+
+Job `e2e` в [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) запускается вместе с `portal` (тот же paths-filter, включая `playwright.config.ts`).
+
+На runner:
+
+1. Postgres 16 (`portal_ci` / `ci_password`) как GitHub Actions service.
+2. `USE_MOCK_DB=false` + CI-only пароли в job `env` → запись `.env.local` (нужен для `drizzle.config.ts`).
+3. `pnpm db:migrate` → `seed:dev-users` → `db:seed` → `seed:activity`.
+4. `npx playwright install --with-deps chromium` → `npx playwright test` (`CI=true`: свой webServer, retries=2).
+5. Artifact `playwright-report` при любом исходе (`if: always()`), retention 7 дней.
+
+MinIO / `seed:content` не требуются (нет document E2E). Пароли в workflow — только CI-заглушки, не прод-секреты.
+
+Локально по-прежнему: seeds + `npx playwright test` (см. секции выше).

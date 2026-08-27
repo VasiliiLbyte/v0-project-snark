@@ -1110,11 +1110,29 @@ export const chatChannelCreateSchema = z.object({
   departmentId: z.string().uuid().optional().nullable(),
 })
 
-export const chatMessageCreateSchema = z.object({
-  body: z.string().trim().min(1).max(10000),
-  replyToId: z.string().uuid().optional().nullable(),
-  mentionIds: z.array(z.string().uuid()).max(50).optional().default([]),
+export const chatMessageAttachmentSchema = z.object({
+  key: z.string().min(1).max(500),
+  name: z.string().min(1).max(255),
+  size: z.number().int().nonnegative().max(50 * 1024 * 1024),
+  mimeType: z.string().min(1).max(120),
 })
+
+export const chatMessageCreateSchema = z
+  .object({
+    body: z.string().trim().max(10000).optional().default(""),
+    replyToId: z.string().uuid().optional().nullable(),
+    mentionIds: z.array(z.string().uuid()).max(50).optional().default([]),
+    attachments: z.array(chatMessageAttachmentSchema).max(10).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.body.trim() && !(value.attachments && value.attachments.length > 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Нужен текст или вложение",
+        path: ["body"],
+      })
+    }
+  })
 
 export const chatMessageSchema = z.object({
   id: z.string().uuid(),
@@ -1126,6 +1144,9 @@ export const chatMessageSchema = z.object({
   replyToId: z.string().uuid().nullable().optional(),
   replyToBody: z.string().nullable().optional(),
   linkedTaskId: z.string().uuid().nullable().optional(),
+  reactions: z.record(z.string(), z.array(z.string().uuid())).optional().default({}),
+  attachments: z.array(chatMessageAttachmentSchema).optional().default([]),
+  isPinned: z.boolean().optional().default(false),
   createdAt: z.string(),
   editedAt: z.string().nullable(),
 })
@@ -1156,6 +1177,7 @@ export const chatChannelMemberSchema = z.object({
   position: z.string().nullable(),
   department: z.string().nullable(),
   joinedAt: z.string().nullable(),
+  lastReadAt: z.string().nullable().optional(),
 })
 
 export const chatChannelMembersResponseSchema = z.object({
@@ -1166,6 +1188,21 @@ export const chatChannelMembersResponseSchema = z.object({
 export const chatMessagesListResponseSchema = z.object({
   items: z.array(chatMessageSchema),
   channelId: z.string().uuid(),
+  previousLastReadAt: z.string().nullable().optional(),
+})
+
+export const chatReactionSchema = z.object({
+  emoji: z.enum(["👍", "❤️", "😂", "😮", "😢", "🙏"]),
+})
+
+export const chatAttachmentPresignSchema = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  contentType: z.string().trim().min(1).max(120),
+  sizeBytes: z.number().int().positive().max(50 * 1024 * 1024),
+})
+
+export const chatPresenceSchema = z.object({
+  status: z.enum(["online", "away", "offline"]),
 })
 
 export const protocolUploadFormSchema = z.object({

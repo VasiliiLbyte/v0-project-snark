@@ -40,5 +40,9 @@ export function eventVisibleToUser(event: RealtimeEvent, userId: string): boolea
   if (event.type === "notification.new") {
     return event.userId === userId
   }
+  if (event.type === "presence") {
+    if (!event.memberIds || event.memberIds.length === 0) return true
+    return event.memberIds.includes(userId)
+  }
   return event.memberIds.includes(userId)
 }

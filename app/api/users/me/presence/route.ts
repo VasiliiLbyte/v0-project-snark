@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireAuth, type AuthError } from "@/lib/auth/request-auth"
 import { writeAuditLog } from "@/lib/audit/log"
+import { publishUserPresence } from "@/lib/repositories/chat.repository"
 import { getPortalRepositoryServer } from "@/lib/repositories/portal-repository.server"
 import { apiErrorSchema, currentUserResponseSchema, profilePresenceSchema } from "@/lib/validators/portal"
 
@@ -19,6 +20,14 @@ export async function PATCH(request: NextRequest) {
 
     const profile = await getPortalRepositoryServer().updateMyPresence(auth.userId, parsed.data)
     const response = currentUserResponseSchema.parse({ profile })
+
+    const mapped =
+      parsed.data.presence === "office"
+        ? "online"
+        : parsed.data.presence === "remote" || parsed.data.presence === "vacation"
+          ? "away"
+          : "offline"
+    await publishUserPresence(auth.userId, mapped)
 
     await writeAuditLog({
       userId: auth.userId,
