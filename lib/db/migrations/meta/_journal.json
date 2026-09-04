@@ -148,6 +148,20 @@
       "when": 1787744807882,
       "tag": "0020_married_kree",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1787841908508,
+      "tag": "0021_adorable_hellfire_club",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1787842390423,
+      "tag": "0022_large_leech",
+      "breakpoints": true
     }
   ]
 }

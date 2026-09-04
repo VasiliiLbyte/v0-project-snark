@@ -41,6 +41,7 @@ import type {
   TaskFromMessagePayload,
   TaskParticipantRole,
   TaskPriority,
+  TaskReorderItem,
   TasksListResponse,
   TasksQuery,
   TaskStatus,
@@ -78,6 +79,11 @@ type TaskRow = {
   sourceChannelId: string | null
   chatChannelId: string | null
   isImportant: boolean
+  boardOrder: number
+  checklistDone?: number | null
+  checklistTotal?: number | null
+  commentCount?: number | null
+  attachmentCount?: number | null
   completionResult: string | null
   completedAt: Date | null
   createdAt: Date
@@ -109,11 +115,16 @@ function mapTaskRow(row: TaskRow): PortalTask {
     sourceChannelId: row.sourceChannelId,
     chatChannelId: row.chatChannelId,
     isImportant: row.isImportant,
+    boardOrder: row.boardOrder ?? 0,
     completionResult: row.completionResult,
     completedAt: row.completedAt ? row.completedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }
+  if (row.checklistDone != null) mapped.checklistDone = Number(row.checklistDone)
+  if (row.checklistTotal != null) mapped.checklistTotal = Number(row.checklistTotal)
+  if (row.commentCount != null) mapped.commentCount = Number(row.commentCount)
+  if (row.attachmentCount != null) mapped.attachmentCount = Number(row.attachmentCount)
   mapped.isOverdue = isTaskOverdue(mapped)
   mapped.requiresAssignment = Boolean(mapped.protocolActionItemId && !mapped.assigneeId)
   return mapped
@@ -140,10 +151,29 @@ const taskSelectFields = {
   sourceChannelId: tasks.sourceChannelId,
   chatChannelId: chatChannels.id,
   isImportant: tasks.isImportant,
+  boardOrder: tasks.boardOrder,
   completionResult: tasks.completionResult,
   completedAt: tasks.completedAt,
   createdAt: tasks.createdAt,
   updatedAt: tasks.updatedAt,
+}
+
+const taskListSelectFields = {
+  ...taskSelectFields,
+  checklistDone: sql<number>`(
+    select count(*)::int from task_checklist_items
+    where task_checklist_items.task_id = ${tasks.id} and task_checklist_items.is_done = true
+  )`.as("checklist_done"),
+  checklistTotal: sql<number>`(
+    select count(*)::int from task_checklist_items
+    where task_checklist_items.task_id = ${tasks.id}
+  )`.as("checklist_total"),
+  commentCount: sql<number>`(
+    select count(*)::int from task_comments where task_comments.task_id = ${tasks.id}
+  )`.as("comment_count"),
+  attachmentCount: sql<number>`(
+    select count(*)::int from task_attachments where task_attachments.task_id = ${tasks.id}
+  )`.as("attachment_count"),
 }
 
 async function selectTaskRow(id: string): Promise<TaskRow | null> {
@@ -186,6 +216,7 @@ const seedMockTask: PortalTask = {
   sourceChannelId: null,
   chatChannelId: null,
   isImportant: false,
+  boardOrder: 0,
   completionResult: null,
   completedAt: null,
   createdAt: "2026-06-01T10:00:00.000Z",
@@ -205,6 +236,18 @@ const mockChecklist = globalForMockTasks.__snarkMockChecklist!
 const mockComments = globalForMockTasks.__snarkMockComments!
 const mockAttachments = globalForMockTasks.__snarkMockAttachments!
 const mockActivity = globalForMockTasks.__snarkMockActivity!
+
+function enrichMockTaskCounts(task: PortalTask): PortalTask {
+  const checklist = mockChecklist.filter((item) => item.taskId === task.id)
+  return {
+    ...task,
+    boardOrder: task.boardOrder ?? 0,
+    checklistDone: checklist.filter((item) => item.isDone).length,
+    checklistTotal: checklist.length,
+    commentCount: mockComments.filter((item) => item.taskId === task.id).length,
+    attachmentCount: mockAttachments.filter((item) => item.taskId === task.id).length,
+  }
+}
 
 async function isTaskParticipant(taskId: string, userId: string): Promise<boolean> {
   if (isMockDb()) return false
@@ -261,8 +304,15 @@ export async function listTasks(
       filtered = filtered.filter((t) => isTaskOverdue(t))
     }
     const start = (page - 1) * limit
+    filtered = [...filtered].sort((a, b) => {
+      const statusCmp = a.status.localeCompare(b.status)
+      if (statusCmp !== 0) return statusCmp
+      const orderCmp = (a.boardOrder ?? 0) - (b.boardOrder ?? 0)
+      if (orderCmp !== 0) return orderCmp
+      return b.updatedAt.localeCompare(a.updatedAt)
+    })
     const items = filtered.slice(start, start + limit).map((task) => ({
-      ...task,
+      ...enrichMockTaskCounts(task),
       isOverdue: isTaskOverdue(task),
     }))
     return {
@@ -352,14 +402,14 @@ export async function listTasks(
 
   const [totalRow] = await db.select({ value: count() }).from(tasks).where(where)
   const rows = await db
-    .select(taskSelectFields)
+    .select(taskListSelectFields)
     .from(tasks)
     .innerJoin(creator, eq(creator.id, tasks.creatorId))
     .leftJoin(assignee, eq(assignee.id, tasks.assigneeId))
     .leftJoin(dept, eq(dept.id, tasks.departmentId))
     .leftJoin(chatChannels, eq(chatChannels.taskId, tasks.id))
     .where(where)
-    .orderBy(desc(tasks.updatedAt))
+    .orderBy(asc(tasks.status), asc(tasks.boardOrder), desc(tasks.updatedAt))
     .limit(limit)
     .offset(offset)
 
@@ -684,7 +734,7 @@ export async function createTask(
       id: crypto.randomUUID(),
       title: payload.title,
       description: payload.description ?? null,
-      status: "new",
+      status: payload.status ?? "new",
       priority: payload.priority ?? "medium",
       assigneeId: payload.assigneeId ?? null,
       assigneeName: null,
@@ -699,6 +749,9 @@ export async function createTask(
       sourceChannelId: payload.sourceChannelId ?? null,
       chatChannelId: null,
       isImportant: false,
+      boardOrder:
+        payload.boardOrder ??
+        mockTasks.filter((t) => t.status === (payload.status ?? "new")).length,
       completionResult: null,
       completedAt: null,
       createdAt: new Date().toISOString(),
@@ -746,7 +799,8 @@ export async function createTask(
       protocolActionItemId: payload.protocolActionItemId ?? null,
       sourceMessageId: payload.sourceMessageId ?? null,
       sourceChannelId: payload.sourceChannelId ?? null,
-      status: "new",
+      status: payload.status ?? "new",
+      boardOrder: payload.boardOrder ?? 0,
     })
     .returning({ id: tasks.id })
 
@@ -895,6 +949,7 @@ export async function updateTask(
   if (payload.departmentId !== undefined) updateSet.departmentId = payload.departmentId
   if (payload.dueDate !== undefined) updateSet.dueDate = payload.dueDate
   if (payload.isImportant !== undefined) updateSet.isImportant = payload.isImportant
+  if (payload.boardOrder !== undefined) updateSet.boardOrder = payload.boardOrder
   if (payload.completionResult !== undefined) updateSet.completionResult = payload.completionResult
 
   await db.update(tasks).set(updateSet).where(eq(tasks.id, id))
@@ -977,6 +1032,94 @@ export async function updateTask(
   return detail
 }
 
+export async function reorderTasks(
+  items: TaskReorderItem[],
+  userId: string,
+  role?: string
+): Promise<{ updated: number }> {
+  if (items.length === 0) return { updated: 0 }
+
+  if (isMockDb()) {
+    let updated = 0
+    for (const item of items) {
+      const index = mockTasks.findIndex((task) => task.id === item.id)
+      if (index < 0) continue
+      const task = mockTasks[index]
+      const allowed =
+        role === "admin" ||
+        role === "hr_manager" ||
+        task.assigneeId === userId ||
+        task.creatorId === userId
+      if (!allowed) {
+        const err = new Error("Задача не найдена") as Error & { status?: number; code?: string }
+        err.status = 404
+        err.code = "NOT_FOUND"
+        throw err
+      }
+      mockTasks[index] = {
+        ...task,
+        status: item.status,
+        boardOrder: item.boardOrder,
+        updatedAt: new Date().toISOString(),
+      }
+      updated += 1
+    }
+    return { updated }
+  }
+
+  for (const item of items) {
+    const existing = await getTaskById(item.id, userId, role)
+    if (!existing) {
+      const err = new Error("Задача не найдена") as Error & { status?: number; code?: string }
+      err.status = 404
+      err.code = "NOT_FOUND"
+      throw err
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    for (const item of items) {
+      await tx
+        .update(tasks)
+        .set({
+          status: item.status,
+          boardOrder: item.boardOrder,
+          updatedAt: new Date(),
+          completedAt: item.status === "done" ? new Date() : null,
+        })
+        .where(eq(tasks.id, item.id))
+    }
+  })
+
+  return { updated: items.length }
+}
+
+export async function bulkUpdateTasks(
+  ids: string[],
+  patch: Pick<TaskUpdatePayload, "status" | "priority" | "assigneeId" | "isImportant">,
+  userId: string,
+  role?: string
+): Promise<{ updated: number }> {
+  if (ids.length === 0) return { updated: 0 }
+
+  for (const id of ids) {
+    const existing = await getTaskById(id, userId, role)
+    if (!existing) {
+      const err = new Error("Задача не найдена") as Error & { status?: number; code?: string }
+      err.status = 404
+      err.code = "NOT_FOUND"
+      throw err
+    }
+  }
+
+  let updated = 0
+  for (const id of ids) {
+    await updateTask(id, patch, userId, role)
+    updated += 1
+  }
+  return { updated }
+}
+
 export async function addChecklistItem(
   taskId: string,
   payload: TaskChecklistCreatePayload,
@@ -1040,7 +1183,8 @@ export async function updateChecklistItem(
       ...mockChecklist[index],
       title: payload.title ?? mockChecklist[index].title,
       isDone: payload.isDone ?? mockChecklist[index].isDone,
-      assigneeId: payload.assigneeId ?? mockChecklist[index].assigneeId,
+      assigneeId: payload.assigneeId !== undefined ? payload.assigneeId : mockChecklist[index].assigneeId,
+      sortOrder: payload.sortOrder ?? mockChecklist[index].sortOrder,
       completedAt:
         payload.isDone === true
           ? new Date().toISOString()
@@ -1054,6 +1198,7 @@ export async function updateChecklistItem(
   const updateSet: Record<string, unknown> = {}
   if (payload.title !== undefined) updateSet.title = payload.title
   if (payload.assigneeId !== undefined) updateSet.assigneeId = payload.assigneeId
+  if (payload.sortOrder !== undefined) updateSet.sortOrder = payload.sortOrder
   if (payload.isDone !== undefined) {
     updateSet.isDone = payload.isDone
     updateSet.completedAt = payload.isDone ? new Date() : null

@@ -49,7 +49,8 @@ interface QuickAction {
 }
 
 const QUICK_ACTIONS: QuickAction[] = [
-  { label: "Создать задачу", href: "/tasks", icon: CheckSquare },
+  { label: "Новая задача", href: "/tasks?create=1", icon: CheckSquare },
+  { label: "Мои задачи", href: "/tasks?scope=mine", icon: CheckSquare },
   { label: "Новая заявка в поддержку", href: "/support", icon: FileText },
   { label: "Запросить отпуск", href: "/profile", icon: User },
 ]

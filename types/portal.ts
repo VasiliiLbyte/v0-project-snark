@@ -779,9 +779,15 @@ export interface PortalTask {
   sourceChannelId: string | null
   chatChannelId: string | null
   isImportant: boolean
+  boardOrder: number
   isOverdue?: boolean
   /** Нет исполнителя у задачи из протокола — нужна ручная привязка. */
   requiresAssignment?: boolean
+  checklistDone?: number
+  checklistTotal?: number
+  commentCount?: number
+  attachmentCount?: number
+  labels?: Array<{ id: string; name: string; color: string }>
   completionResult: string | null
   completedAt: string | null
   createdAt: string
@@ -884,6 +890,7 @@ export interface TasksListResponse {
 export interface TaskCreatePayload {
   title: string
   description?: string | null
+  status?: TaskStatus
   priority?: TaskPriority
   assigneeId?: string | null
   departmentId?: string | null
@@ -893,6 +900,7 @@ export interface TaskCreatePayload {
   protocolActionItemId?: number | null
   sourceMessageId?: string | null
   sourceChannelId?: string | null
+  boardOrder?: number
 }
 
 export interface TaskUpdatePayload {
@@ -904,7 +912,18 @@ export interface TaskUpdatePayload {
   departmentId?: string | null
   dueDate?: string | null
   isImportant?: boolean
+  boardOrder?: number
   completionResult?: string | null
+}
+
+export interface TaskReorderItem {
+  id: string
+  status: TaskStatus
+  boardOrder: number
+}
+
+export interface TaskReorderPayload {
+  items: TaskReorderItem[]
 }
 
 export interface TaskCompletePayload {
@@ -1020,6 +1039,7 @@ export interface TaskChecklistUpdatePayload {
   title?: string
   isDone?: boolean
   assigneeId?: string | null
+  sortOrder?: number
 }
 
 export interface TaskCommentCreatePayload {

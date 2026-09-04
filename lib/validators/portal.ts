@@ -943,6 +943,7 @@ export const tasksListQuerySchema = z.object({
 export const taskCreateSchema = z.object({
   title: z.string().trim().min(1).max(500),
   description: z.string().trim().max(5000).optional().nullable(),
+  status: taskStatusEnum.optional(),
   priority: taskPriorityEnum.optional(),
   assigneeId: z.string().uuid().optional().nullable(),
   departmentId: z.string().uuid().optional().nullable(),
@@ -951,6 +952,7 @@ export const taskCreateSchema = z.object({
   parentTaskId: z.string().uuid().optional().nullable(),
   sourceMessageId: z.string().uuid().optional().nullable(),
   sourceChannelId: z.string().uuid().optional().nullable(),
+  boardOrder: z.number().int().min(0).max(1_000_000).optional(),
 })
 
 export const taskUpdateSchema = z.object({
@@ -962,7 +964,21 @@ export const taskUpdateSchema = z.object({
   departmentId: z.string().uuid().optional().nullable(),
   dueDate: z.string().optional().nullable(),
   isImportant: z.boolean().optional(),
+  boardOrder: z.number().int().min(0).max(1_000_000).optional(),
   completionResult: z.string().trim().max(10000).optional().nullable(),
+})
+
+export const taskReorderSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        status: taskStatusEnum,
+        boardOrder: z.number().int().min(0).max(1_000_000),
+      })
+    )
+    .min(1)
+    .max(200),
 })
 
 export const taskCompleteSchema = z.object({
@@ -993,8 +1009,22 @@ export const portalTaskSchema = z.object({
   sourceChannelId: z.string().uuid().nullable().optional(),
   chatChannelId: z.string().uuid().nullable().optional(),
   isImportant: z.boolean(),
+  boardOrder: z.number().int().min(0),
   isOverdue: z.boolean().optional(),
   requiresAssignment: z.boolean().optional(),
+  checklistDone: z.number().int().min(0).optional(),
+  checklistTotal: z.number().int().min(0).optional(),
+  commentCount: z.number().int().min(0).optional(),
+  attachmentCount: z.number().int().min(0).optional(),
+  labels: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string(),
+        color: z.string(),
+      })
+    )
+    .optional(),
   completionResult: z.string().nullable(),
   completedAt: z.string().nullable(),
   createdAt: z.string(),
@@ -1074,6 +1104,19 @@ export const taskChecklistUpdateSchema = z.object({
   title: z.string().trim().min(1).max(500).optional(),
   isDone: z.boolean().optional(),
   assigneeId: z.string().uuid().optional().nullable(),
+  sortOrder: z.number().int().min(0).max(1_000_000).optional(),
+})
+
+export const taskBulkUpdateSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(100),
+  patch: z
+    .object({
+      status: taskStatusEnum.optional(),
+      priority: taskPriorityEnum.optional(),
+      assigneeId: z.string().uuid().optional().nullable(),
+      isImportant: z.boolean().optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, { message: "patch empty" }),
 })
 
 export const taskCommentCreateSchema = z.object({

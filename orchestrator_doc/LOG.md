@@ -7,6 +7,33 @@ Append-only. **Новые записи — строго сверху.** Дета
 
 ---
 
+## 2026-08-27 — [надзорный] — живой QA TASKS-REWRITE (ветка feature/tasks-rewrite)
+Запрос оператора: проверить всё. Ветка `feature/tasks-rewrite` (код в рабочем дереве, база 3182444). Логин admin через API-сессию. Инцидент среды: Docker был остановлен → поднял (`open -a Docker` + `docker start portal-postgres-dev asd_minio asd_redis`), применил миграции `drizzle-kit migrate` (0021 `board_order` ✓, 0022 `task_labels`+`task_label_assignments` ✓).
+Verified надзорным (командами + живьём, admin):
+- **Декомпозиция:** монолиты `tasks-page-content` 621→25 и `task-detail-content` 686→33 (тонкие обёртки); новые `components/tasks/*` все ≤254 (task-detail-panel 230, use-tasks-page 254). Все ≤300 ✓.
+- **dnd-kit доска РАБОТАЕТ end-to-end:** перетащил карточку Новая→В работе (`left_click_drag`), счётчики 11→10 / 14→15, **после reload сохранилось** (10/15) — статус+board_order персистятся (`POST /api/tasks/reorder`).
+- **Слайд-овер деталь:** клик по карточке → `?task=<uuid>` + правый Sheet (доска видна слева); внутри статус/приоритет/исполнитель/срок (быстрые контролы), описание, чек-лист, табы Комментарии/История/Файлы/Чат. По дизайн-спеку.
+- **Виды:** Доска / **Список** (таблица 36 строк: Заголовок/Исполнитель/Приоритет/Срок/Статус) / **Календарь** (сетка Пн–Вс, «Август 2026») — переключаются (+localStorage).
+- **Хоткей `n`** → открывает диалог «Новая задача». Тулбар: scope-фильтры, поиск, «+Добавить задачу» inline в колонках, счётчики+цвет приоритета+аватар+due-чип+чек-лист на карточках.
+- **API:** `GET /api/tasks/labels` 200 (`{items}`); `POST /api/tasks/bulk` c пустыми ids → 400 (корректная валидация, не краш).
+- Verify: `tsc` 0 · `vitest` 56/56 · `eslint` 0 errors · `next build` OK.
+Критических багов НЕ найдено (в отличие от чата — layout-бага на доске нет: `pageScrolls`=false, колонки со своим скроллом + горизонтальный скролл доски). Правки не потребовались.
+Замечания (флаг, не блокеры): labels в list-виде пока не агрегируются SQL (UI-чипы готовы — Cursor); reorder шлёт полный набор items колонки (OK при ≤100); тестовые задачи (`ACL-*`/`E2E`/`Смоук`/`Тест`) мусорят доску → нужна data-чистка для демо; deprecation `middleware`→`proxy` (пре-существующий).
+Вердикт: TASKS-REWRITE A/B/C — сильный апгрейд, dnd-kit доска + слайд-овер + 3 вида + хоткеи работают вживую; гейты A/B/C заверены надзорным по коду и живому QA.
+Следующее: «go» на коммит ветки; при желании — data-чистка тест-задач + labels-агрегация в list.
+---
+
+## 2026-08-27 — [оркестратор задач] — TASKS-REWRITE A+B+C [2026-08-27-15..]
+Промпт: директива оператора (полная переработка модуля Задачи). Ветка `feature/tasks-rewrite`. Коммит ждёт «go».
+Verified:
+- **A:** монолиты → `task-board-shell`/`toolbar`/`create-dialog`/`kanban-*`/`detail-panel` (+checklist/tabs) ≤300; `hooks/use-tasks-page.ts`; dnd-kit (`@dnd-kit/core|sortable|utilities`); `board_order` + `POST /api/tasks/reorder`; list aggregates (checklist/comment/attachment counts); Sheet-деталь `?task=`; `/tasks/[id]` embedded fallback.
+- **B:** виды board/list/calendar + localStorage; hotkeys `n / j k Enter e`; ⌘K «Новая/Мои задачи»; bulk `POST /api/tasks/bulk`.
+- **C:** `task_labels` + `task_label_assignments` (0022); `GET/POST/DELETE /api/tasks/labels`; chips на карточке; checklist `sortOrder` в PATCH; subtasks секция в панели.
+- `tsc --noEmit` 0 · `vitest` 56/56 · `eslint` 0 errors (2 warnings scripts, чужие).
+Инциденты: labels в list пока не агрегируются SQL (поле опционально; UI готов). Reorder шлёт полный набор items колонок (OK при limit≤100).
+Следующее: «go» на коммит; migrate 0021/0022 локально; заверение гейтов A/B/C надзорным.
+---
+
 ## 2026-08-27 — [надзорный] — живой QA чата v2 + фиксы (layout, deps)
 Запрос оператора: очень подробная проверка чата A/B/C, живой браузер, доработать что нужно. Логин admin через API-сессию (`loginViaApi`, пароль из `.env.local`, не вводил в форму). Сервер :3001 (next dev/prod).
 Verified надзорным (живьём, admin):

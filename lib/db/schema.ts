@@ -305,6 +305,7 @@ export const tasks = pgTable(
     sourceMessageId: uuid("source_message_id"),
     sourceChannelId: uuid("source_channel_id"),
     isImportant: boolean("is_important").notNull().default(false),
+    boardOrder: integer("board_order").notNull().default(0),
     completionResult: text("completion_result"),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -314,6 +315,7 @@ export const tasks = pgTable(
     index("tasks_assignee_status_idx").on(table.assigneeId, table.status),
     index("tasks_parent_task_id_idx").on(table.parentTaskId),
     index("tasks_creator_updated_idx").on(table.creatorId, table.updatedAt.desc().nullsFirst()),
+    index("tasks_status_board_order_idx").on(table.status, table.boardOrder),
     index("tasks_title_trgm_idx").using("gin", sql`${table.title} gin_trgm_ops`),
   ]
 )
@@ -533,5 +535,35 @@ export const taskReminders = pgTable(
   (table) => [
     unique("task_reminders_unique_idx").on(table.taskId, table.userId, table.kind),
     index("task_reminders_task_idx").on(table.taskId),
+  ]
+)
+
+export const taskLabels = pgTable(
+  "task_labels",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    color: text("color").notNull().default("#64748b"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique("task_labels_name_idx").on(table.name)]
+)
+
+export const taskLabelAssignments = pgTable(
+  "task_label_assignments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    labelId: uuid("label_id")
+      .notNull()
+      .references(() => taskLabels.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("task_label_assignments_unique_idx").on(table.taskId, table.labelId),
+    index("task_label_assignments_task_idx").on(table.taskId),
+    index("task_label_assignments_label_idx").on(table.labelId),
   ]
 )

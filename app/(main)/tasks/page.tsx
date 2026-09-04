@@ -34,7 +34,7 @@ export default async function TasksPage({ searchParams }: PageProps) {
 
   const query: TasksQuery = {
     page: 1,
-    limit: 50,
+    limit: 100,
     scope: scope && scope !== "all" ? scope : overdue ? "overdue" : undefined,
     status: status && status !== "all" ? status : undefined,
     priority,
