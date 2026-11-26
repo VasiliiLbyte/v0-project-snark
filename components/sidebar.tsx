@@ -16,9 +16,11 @@ import {
   MessageSquare,
   CheckSquare,
   Mic,
+  BriefcaseBusiness,
 } from 'lucide-react'
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { isVisiblePortalLink } from "@/lib/navigation/sections"
 import type { UserRole } from "@/types/auth"
 import type { SidebarItem } from "@/types/portal"
 import { cn } from '@/lib/utils'
@@ -35,7 +37,7 @@ const secondaryItems = [
   { id: 'calendar', label: 'Календарь', icon: Calendar, href: '/calendar' },
   { id: 'library', label: 'Библиотека', icon: BookOpen, href: '/knowledge' },
   { id: 'support', label: 'Поддержка', icon: HelpCircle, href: '/support' },
-]
+].filter(({ href }) => isVisiblePortalLink(href))
 
 const iconMap = {
   LayoutDashboard,
@@ -51,6 +53,7 @@ const iconMap = {
   MessageSquare,
   CheckSquare,
   Mic,
+  BriefcaseBusiness,
 } as const
 
 function getIcon(iconName: SidebarItem["icon"]) {
@@ -118,9 +121,9 @@ export function Sidebar({
                 )}
               >
                 <Icon className="h-5 w-5 shrink-0" />
-                <div className="flex-1 truncate">
-                  <div className="text-sm font-medium">{item.label}</div>
-                  <div className="text-xs opacity-60">{item.description}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm leading-snug font-medium">{item.label}</div>
+                  {item.description && <div className="truncate text-xs opacity-60">{item.description}</div>}
                 </div>
                 {item.badge ? (
                   <span className="rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-destructive-foreground">

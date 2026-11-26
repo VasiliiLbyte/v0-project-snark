@@ -8,12 +8,21 @@ import {
   pgEnum,
   pgTable,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
+import {
+  SHOP_REMARK_CATEGORIES,
+  SHOP_REMARK_FILE_STAGES,
+  SHOP_REMARK_RESULT_FILE_KINDS,
+  SHOP_REMARK_STATUSES,
+  type ShopRemarkEventDetails,
+  type ShopRemarkEventKind,
+} from "@/types/shop-remarks"
 
 export const userRoleEnum = pgEnum("user_role", ["admin", "hr_manager", "employee"])
 
@@ -566,4 +575,74 @@ export const taskLabelAssignments = pgTable(
     index("task_label_assignments_task_idx").on(table.taskId),
     index("task_label_assignments_label_idx").on(table.labelId),
   ]
+)
+
+export const shopRemarkStatus = pgEnum("shop_remark_status", SHOP_REMARK_STATUSES)
+export const shopRemarkCategory = pgEnum("shop_remark_category", SHOP_REMARK_CATEGORIES)
+export const shopRemarkResultFileKind = pgEnum("shop_remark_result_file_kind", SHOP_REMARK_RESULT_FILE_KINDS)
+export const shopRemarkFileStage = pgEnum("shop_remark_file_stage", SHOP_REMARK_FILE_STAGES)
+
+export const shopRemarks = pgTable(
+  "shop_remarks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    number: integer("number").generatedAlwaysAsIdentity().unique(),
+    departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
+    registeredById: uuid("registered_by_id").references(() => users.id, { onDelete: "set null" }),
+    registeredByName: text("registered_by_name").notNull(),
+    requestId: uuid("request_id").notNull(),
+    article: text("article").notNull(),
+    launch: text("launch"),
+    reporter: text("reporter"),
+    category: shopRemarkCategory("category").notNull(),
+    description: text("description").notNull(),
+    receivedDate: date("received_date").notNull(),
+    receivedTime: time("received_time", { precision: 0 }),
+    status: shopRemarkStatus("status").notNull().default("new"),
+    decision: text("decision"),
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    assigneeName: text("assignee_name"),
+    plannedDate: date("planned_date"),
+    actualDate: date("actual_date"),
+    resolution: text("resolution"),
+    rejectionReason: text("rejection_reason"),
+    handoffDate: date("handoff_date"),
+    noticeNumber: text("notice_number"),
+    version: integer("version").notNull().default(1),
+  },
+  (table) => [
+    unique("shop_remarks_registration_request_key").on(table.departmentId, table.registeredById, table.requestId),
+    index("shop_remarks_register_idx").on(table.departmentId, table.receivedDate.desc(), table.number.desc()),
+    index("shop_remarks_assignee_idx").on(table.departmentId, table.assigneeId),
+  ],
+)
+
+export const shopRemarkEvents = pgTable(
+  "shop_remark_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    remarkId: uuid("remark_id").notNull().references(() => shopRemarks.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    actorName: text("actor_name").notNull(),
+    kind: text("kind").$type<ShopRemarkEventKind>().notNull(),
+    details: jsonb("details").$type<ShopRemarkEventDetails>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique("shop_remark_events_version_key").on(table.remarkId, table.version)],
+)
+
+export const shopRemarkResultFiles = pgTable(
+  "shop_remark_result_files",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    remarkId: uuid("remark_id").notNull().references(() => shopRemarks.id, { onDelete: "cascade" }),
+    stage: shopRemarkFileStage("stage").default("result").notNull(),
+    kind: shopRemarkResultFileKind("kind").notNull(),
+    fileName: text("file_name").notNull(),
+    revision: text("revision").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    objectKey: text("object_key").notNull(),
+  },
+  (table) => [unique("shop_remark_files_stage_kind_key").on(table.remarkId, table.stage, table.kind)],
 )

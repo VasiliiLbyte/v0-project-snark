@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { isVisiblePortalLink } from "@/lib/navigation/sections"
 import { getPortalRepository } from "@/lib/repositories/portal-repository"
 import type { SidebarItem } from "@/types/portal"
 
@@ -12,7 +13,7 @@ export function useSidebarNavigation() {
     ;(async () => {
       const [result, statsRes] = await Promise.all([
         getPortalRepository().getSidebarItems(),
-        fetch("/api/tasks/stats").catch(() => null),
+        isVisiblePortalLink("/tasks") ? fetch("/api/tasks/stats").catch(() => null) : null,
       ])
       let overdueCount = 0
       if (statsRes?.ok) {

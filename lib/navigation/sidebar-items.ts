@@ -1,3 +1,4 @@
+import { isVisiblePortalLink, WORKSPACE_LABEL, WORKSPACE_PATH, WORKSPACE_SHORT_LABEL } from "@/lib/navigation/sections"
 import { mapSidebarItems } from "@/lib/mappers/portal"
 import type { SidebarItem } from "@/types/portal"
 
@@ -9,6 +10,7 @@ import type { SidebarItem } from "@/types/portal"
  */
 const NAV_ITEMS: SidebarItem[] = [
   { id: "dashboard", label: "Главная", icon: "LayoutDashboard", description: "Дашборд", href: "/dashboard" },
+  { id: "workspace", label: WORKSPACE_LABEL, icon: "BriefcaseBusiness", href: WORKSPACE_PATH, keywords: [WORKSPACE_SHORT_LABEL] },
   { id: "news", label: "Новости", icon: "Newspaper", description: "Лента новостей", href: "/news" },
   { id: "contacts", label: "Сотрудники", icon: "Users", description: "Справочник", href: "/contacts" },
   { id: "structure", label: "Структура", icon: "Building2", description: "Оргструктура", href: "/structure" },
@@ -28,5 +30,5 @@ const NAV_ITEMS: SidebarItem[] = [
 ]
 
 export async function resolveSidebarItems(): Promise<SidebarItem[]> {
-  return mapSidebarItems(NAV_ITEMS)
+  return mapSidebarItems(NAV_ITEMS.filter(({ href }) => isVisiblePortalLink(href)))
 }

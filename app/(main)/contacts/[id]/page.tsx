@@ -20,6 +20,7 @@ import {
   employeeStatusLabel,
 } from "@/lib/portal-data/presence-ui"
 import { getServerSession } from "@/lib/auth/server-session"
+import { isVisiblePortalLink } from "@/lib/navigation/sections"
 import { loadEmployeeById } from "@/lib/portal-data/loaders"
 
 export const dynamic = "force-dynamic"
@@ -118,7 +119,7 @@ export default async function EmployeeDetailPage({ params }: Props) {
                 Позвонить
               </a>
             ) : null}
-            {session?.userId && session.userId !== item.userId ? (
+            {isVisiblePortalLink("/chat") && session?.userId && session.userId !== item.userId ? (
               <Link
                 href={`/chat?peer=${item.userId}`}
                 className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#16223b] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#16223b]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

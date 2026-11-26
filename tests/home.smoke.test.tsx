@@ -28,20 +28,19 @@ vi.mock("@/hooks/use-auth", () => ({
 
 describe("Home smoke", () => {
   it("renders dashboard content", async () => {
-    const data = await mockPortalRepository.getDashboardData()
-    const stats = {
-      kpis: [{ key: "employees", label: "Сотрудников", value: 10 }],
-      tasksByStatus: [{ key: "new", label: "Новая", value: 2 }],
-      headcountByDepartment: [{ key: "it", label: "IT", value: 4 }],
-    }
-    render(<Dashboard data={data} stats={stats} />)
+    const [news, colleagues] = await Promise.all([
+      mockPortalRepository.getNewsList(), mockPortalRepository.getContactsData(),
+    ])
+    render(<Dashboard news={news.items} colleagues={colleagues.employees.slice(0, 2)} tools={[
+      { title: "Замечания цеха", href: "/workspace/shop-remarks", context: "Цех", duties: [], activeCount: 2 },
+    ]} />)
 
-    expect(
-      screen.getByRole("heading", {
-        name: /^(Доброй ночи|Доброе утро|Добрый день|Добрый вечер), Иван!$/,
-      })
-    ).toBeInTheDocument()
-    expect(screen.getByText("Последние новости")).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Главная" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Последние новости" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Коллеги" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Справочник" })).toHaveAttribute("href", "/contacts")
+    expect(screen.getByRole("link", { name: /Замечания цеха 2 активные задачи/ })).toBeInTheDocument()
+    expect(screen.queryByText("Штат по отделам")).not.toBeInTheDocument()
   })
 
   it("renders employee directory", async () => {

@@ -12,6 +12,12 @@ export type NotificationType =
   | "protocol_task"
   | "task_due_soon"
   | "task_overdue"
+  | "shop_remark_created"
+  | "shop_remark_assigned"
+  | "shop_remark_due_changed"
+  | "shop_remark_started"
+  | "shop_remark_resolved"
+  | "shop_remark_rejected"
 
 export interface PortalNotification {
   id: string
@@ -48,7 +54,7 @@ function mapRow(row: {
   }
 }
 
-function publishNotification(item: PortalNotification): void {
+export function publishNotification(item: PortalNotification): void {
   getRealtimeBus().publish({
     type: "notification.new",
     userId: item.userId,
@@ -63,13 +69,29 @@ function publishNotification(item: PortalNotification): void {
   })
 }
 
-export async function createNotification(input: {
+interface CreateNotificationInput {
   userId: string
   type: NotificationType
   title: string
   entityType?: string | null
   entityId?: string | null
-}): Promise<PortalNotification> {
+}
+
+export async function insertNotification(
+  input: CreateNotificationInput,
+  writer: Pick<typeof db, "insert">,
+): Promise<PortalNotification> {
+  const [row] = await writer.insert(notifications).values({
+    userId: input.userId,
+    type: input.type,
+    title: input.title,
+    entityType: input.entityType ?? null,
+    entityId: input.entityId ?? null,
+  }).returning()
+  return mapRow(row)
+}
+
+export async function createNotification(input: CreateNotificationInput): Promise<PortalNotification> {
   if (isMockDb()) {
     const item: PortalNotification = {
       id: crypto.randomUUID(),
@@ -86,18 +108,7 @@ export async function createNotification(input: {
     return item
   }
 
-  const [row] = await db
-    .insert(notifications)
-    .values({
-      userId: input.userId,
-      type: input.type,
-      title: input.title,
-      entityType: input.entityType ?? null,
-      entityId: input.entityId ?? null,
-    })
-    .returning()
-
-  const item = mapRow(row)
+  const item = await insertNotification(input, db)
   publishNotification(item)
   return item
 }

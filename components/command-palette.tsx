@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
+  BriefcaseBusiness,
   Building2,
   CheckSquare,
   FileText,
@@ -26,10 +27,12 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command"
+import { isVisiblePortalLink } from "@/lib/navigation/sections"
 import type { SidebarItem } from "@/types/portal"
 import type { UserRole } from "@/types/auth"
 
 const iconMap: Record<string, LucideIcon> = {
+  BriefcaseBusiness,
   LayoutDashboard,
   Newspaper,
   Users,
@@ -48,12 +51,12 @@ interface QuickAction {
   icon: LucideIcon
 }
 
-const QUICK_ACTIONS: QuickAction[] = [
+const QUICK_ACTIONS = ([
   { label: "Новая задача", href: "/tasks?create=1", icon: CheckSquare },
   { label: "Мои задачи", href: "/tasks?scope=mine", icon: CheckSquare },
   { label: "Новая заявка в поддержку", href: "/support", icon: FileText },
   { label: "Запросить отпуск", href: "/profile", icon: User },
-]
+] satisfies QuickAction[]).filter(({ href }) => isVisiblePortalLink(href))
 
 interface CommandPaletteProps {
   items: SidebarItem[]
@@ -102,6 +105,7 @@ export function CommandPalette({ items, role }: CommandPaletteProps) {
               <CommandItem
                 key={item.id}
                 value={`${item.label} ${item.description ?? ""}`}
+                keywords={item.keywords}
                 onSelect={() => go(item.href)}
               >
                 <Icon className="mr-2 h-4 w-4" />

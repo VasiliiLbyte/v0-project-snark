@@ -15,6 +15,7 @@
 | `acl.write.spec.ts` | Mutation-ACL: чужие задачи 404, chat 403, assignee DELETE 403 / PATCH+comment OK |
 | `auth.spec.ts` | Сквозные: login UI, неверный пароль, logout, 401 без куки, refresh |
 | `journeys.spec.ts` | Product journeys: задача, чат+SSE, заявка, отпуск (4 сценария) |
+| `shop-remarks.spec.ts` | ЦРП и «Замечания цеха»: счётчики по роли, навигация, цикл замечания, уведомления, вложения и права |
 | `helpers/dates.ts` | `workingVacationRange()` — Mon–Wed, offset +21d |
 | `helpers/chat.ts` | `credentialsForDemo()`, `loginDemoContext()`, `waitForChatSse()`, `createDirectChannel()` |
 | `helpers/acl-write.ts` | `setupAclWriteFixtures()` — foreign/owned task + private channel |
@@ -65,6 +66,18 @@ npx playwright show-report          # HTML-отчёт после прогона
 
 - Режим: `USE_MOCK_DB=false` + `COOKIE_SECURE=false` в `.env.local` (HTTP localhost).
 - В mock-режиме (`USE_MOCK_DB=true`) тоже работает: mock-login читает те же `DEV_*_PASSWORD` из `.env.local`.
+
+### Пилот «Замечания цеха»
+
+На отдельной тестовой БД примените миграции, посейте dev- и demo-учётки и заведите тестовый участок. В `SHOP_REMARKS_PILOT_CONFIG` укажите UUID этого участка, учётку `DEV_EMPLOYEE_EMAIL` как мастера и `DEV_HR_EMAIL` как координатора. В `technologistIds` добавьте UUID `i.ivanov@snark.ru` и `a.petrova@snark.ru` в этом порядке. Тесты используют `DEV_ADMIN_EMAIL` и `m.sidorov@snark.ru` для проверки доступа без назначения.
+
+Запуск сценариев пилота на настроенном стенде
+
+```bash
+SHOP_REMARKS_E2E=true pnpm test:e2e:playwright tests/e2e/shop-remarks.spec.ts
+```
+
+Для сценария загрузки укажите отдельный тестовый бакет в настройках S3 и добавьте `SHOP_REMARKS_S3_E2E=true`. Сценарий сохраняет учебные файлы в этом бакете.
 
 ## Как добавить новую учётку в сетку
 

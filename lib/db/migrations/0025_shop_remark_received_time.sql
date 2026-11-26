@@ -1,0 +1,1 @@
+ALTER TABLE "shop_remarks" ADD COLUMN "received_time" time(0);

@@ -3,8 +3,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 import { getStorageConfig } from "@/lib/storage/config"
 import type { FileStorage } from "@/lib/storage/file-storage"
 
-function createS3Client() {
-  const config = getStorageConfig()
+export function createS3Client(config = getStorageConfig()) {
   return new S3Client({
     endpoint: config.endpoint,
     region: config.region,

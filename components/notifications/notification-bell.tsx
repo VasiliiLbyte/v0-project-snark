@@ -13,6 +13,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useRealtimeEvents } from "@/hooks/use-realtime-events"
+import { isVisiblePortalLink } from "@/lib/navigation/sections"
+import { SHOP_REMARK_NOTIFICATION_ENTITY, SHOP_REMARKS_PATH } from "@/types/shop-remarks"
 
 interface PortalNotification {
   id: string
@@ -25,8 +27,11 @@ interface PortalNotification {
 }
 
 function entityHref(item: PortalNotification): string | null {
-  if (item.entityType === "task" && item.entityId) return `/tasks/${item.entityId}`
-  if (item.entityType === "chat_channel" && item.entityId) {
+  if (item.entityType === "task" && item.entityId && isVisiblePortalLink("/tasks")) return `/tasks/${item.entityId}`
+  if (item.entityType === SHOP_REMARK_NOTIFICATION_ENTITY && item.entityId) {
+    return `${SHOP_REMARKS_PATH}?remark=${encodeURIComponent(item.entityId)}`
+  }
+  if (item.entityType === "chat_channel" && item.entityId && isVisiblePortalLink("/chat")) {
     return `/chat?channel=${item.entityId}`
   }
   return null

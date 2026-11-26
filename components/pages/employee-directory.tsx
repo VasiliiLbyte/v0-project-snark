@@ -31,6 +31,7 @@ import {
   employeeStatusDotColor,
   employeeStatusLabel,
 } from '@/lib/portal-data/presence-ui'
+import { isVisiblePortalLink } from '@/lib/navigation/sections'
 import type { ContactsData } from '@/types/portal'
 import { cn } from '@/lib/utils'
 
@@ -255,7 +256,7 @@ export function EmployeeDirectory({
                 <span className="text-muted-foreground">{employeeStatusLabel(emp.status)}</span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {currentUserId && emp.userId !== currentUserId ? (
+                {isVisiblePortalLink('/chat') && currentUserId && emp.userId !== currentUserId ? (
                   <Button variant="default" size="sm" className="bg-[#16223b] hover:bg-[#16223b]/90" asChild>
                     <Link href={`/chat?peer=${emp.userId}`}>
                       <MessageSquare className="mr-1 h-4 w-4" aria-hidden="true" />

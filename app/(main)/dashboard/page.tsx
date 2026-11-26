@@ -1,15 +1,20 @@
+import { redirect } from "next/navigation"
 import { Dashboard } from "@/components/pages/dashboard"
 import { getServerSession } from "@/lib/auth/server-session"
-import { loadDashboardData } from "@/lib/portal-data/loaders"
-import { loadDashboardStats } from "@/lib/portal-data/dashboard-stats"
+import { loadContactsData, loadNewsData } from "@/lib/portal-data/loaders"
+import { getWorkspaceTools } from "@/lib/workspace/catalog"
 
 export const dynamic = "force-dynamic"
+const colleaguesPreviewLimit = 5
 
 export default async function DashboardPage() {
   const session = await getServerSession()
-  const [data, stats] = await Promise.all([
-    loadDashboardData(session?.userId),
-    loadDashboardStats(),
+  if (!session) redirect("/login")
+
+  const [news, colleagues, tools] = await Promise.all([
+    loadNewsData({ page: 1, limit: 5 }),
+    loadContactsData({ page: 1, limit: colleaguesPreviewLimit }),
+    getWorkspaceTools(session.userId),
   ])
-  return <Dashboard data={data} stats={stats} />
+  return <Dashboard news={news.items} colleagues={colleagues.employees.slice(0, colleaguesPreviewLimit)} tools={tools} />
 }

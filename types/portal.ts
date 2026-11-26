@@ -342,6 +342,7 @@ export interface SidebarItem {
   label: string
   icon: string
   description?: string
+  keywords?: string[]
   href: string
   roles?: UserRole[]
   badge?: number

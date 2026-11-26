@@ -162,6 +162,34 @@
       "when": 1787842390423,
       "tag": "0022_large_leech",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795719816303,
+      "tag": "0023_shop_remarks",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795723288098,
+      "tag": "0024_shop_remark_result_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795725614624,
+      "tag": "0025_shop_remark_received_time",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795727004837,
+      "tag": "0026_shop_remark_file_stage",
+      "breakpoints": true
     }
   ]
 }
