@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { User, Menu, LogOut, Search } from "lucide-react"
 import { BrandLogo } from "@/components/brand-logo"
+import { FeedbackButton } from "@/components/feedback/feedback-button"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { useAuth } from "@/hooks/use-auth"
 
@@ -74,6 +75,7 @@ export function Header({ onMenuClick }: HeaderProps) {
             </kbd>
           </button>
 
+          {user && <FeedbackButton />}
           <NotificationBell />
 
           <div className="flex items-center gap-2 md:gap-3">

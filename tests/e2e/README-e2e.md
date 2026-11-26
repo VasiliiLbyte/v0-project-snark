@@ -16,6 +16,7 @@
 | `auth.spec.ts` | Сквозные: login UI, неверный пароль, logout, 401 без куки, refresh |
 | `journeys.spec.ts` | Product journeys: задача, чат+SSE, заявка, отпуск (4 сценария) |
 | `shop-remarks.spec.ts` | ЦРП и «Замечания цеха»: счётчики по роли, навигация, цикл замечания, уведомления, вложения и права |
+| `feedback.spec.ts` | Обратная связь о портале: предложение и ответ, снимок экрана, ручное вложение, повтор отправки и права доступа |
 | `helpers/dates.ts` | `workingVacationRange()` — Mon–Wed, offset +21d |
 | `helpers/chat.ts` | `credentialsForDemo()`, `loginDemoContext()`, `waitForChatSse()`, `createDirectChannel()` |
 | `helpers/acl-write.ts` | `setupAclWriteFixtures()` — foreign/owned task + private channel |
@@ -78,6 +79,19 @@ SHOP_REMARKS_E2E=true pnpm test:e2e:playwright tests/e2e/shop-remarks.spec.ts
 ```
 
 Для сценария загрузки укажите отдельный тестовый бакет в настройках S3 и добавьте `SHOP_REMARKS_S3_E2E=true`. Сценарий сохраняет учебные файлы в этом бакете.
+
+### Замечания и предложения о портале
+
+На отдельной тестовой PostgreSQL примените миграции и выполните `pnpm seed:dev-users && pnpm db:seed`.
+Для сценариев с изображениями подключите отдельный закрытый бакет MinIO. Разрешите в CORS хранилища
+запросы `PUT` с `Content-Type` от адреса тестового портала.
+
+```bash
+FEEDBACK_E2E=true FEEDBACK_S3_E2E=true pnpm test:e2e:playwright tests/e2e/feedback.spec.ts
+```
+
+При запуске только с `FEEDBACK_E2E=true` выполняется сценарий без вложений.
+Временные загрузки находятся под префиксом `portal-feedback/staging/`.
 
 ## Как добавить новую учётку в сетку
 

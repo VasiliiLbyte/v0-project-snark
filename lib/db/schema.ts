@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
+import { feedbackFileKinds, feedbackKinds, feedbackStatuses, type FeedbackImageType } from "@/types/feedback"
 import {
   SHOP_REMARK_CATEGORIES,
   SHOP_REMARK_FILE_STAGES,
@@ -646,3 +647,42 @@ export const shopRemarkResultFiles = pgTable(
   },
   (table) => [unique("shop_remark_files_stage_kind_key").on(table.remarkId, table.stage, table.kind)],
 )
+
+export const portalFeedbackKind = pgEnum("portal_feedback_kind", feedbackKinds)
+export const portalFeedbackStatus = pgEnum("portal_feedback_status", feedbackStatuses)
+export const portalFeedbackFileKind = pgEnum("portal_feedback_file_kind", feedbackFileKinds)
+
+export const portalFeedback = pgTable("portal_feedback", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  number: integer("number").generatedAlwaysAsIdentity().unique(),
+  authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+  requestId: uuid("request_id").notNull(),
+  kind: portalFeedbackKind("kind").notNull(),
+  description: text("description").notNull(),
+  pagePath: text("page_path").notNull(),
+  status: portalFeedbackStatus("status").notNull().default("new"),
+  reply: text("reply").notNull().default(""),
+  version: integer("version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  unique("portal_feedback_author_request_key").on(table.authorId, table.requestId),
+  index("portal_feedback_author_number_idx").on(table.authorId, table.number),
+])
+
+export const portalFeedbackFiles = pgTable("portal_feedback_files", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  feedbackId: uuid("feedback_id").notNull().references(() => portalFeedback.id, { onDelete: "cascade" }),
+  kind: portalFeedbackFileKind("kind").notNull(),
+  contentType: text("content_type").$type<FeedbackImageType>().notNull(),
+  objectKey: text("object_key").notNull(),
+}, (table) => [unique("portal_feedback_files_kind_key").on(table.feedbackId, table.kind)])
+
+export const portalFeedbackEvents = pgTable("portal_feedback_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  feedbackId: uuid("feedback_id").notNull().references(() => portalFeedback.id, { onDelete: "cascade" }),
+  actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+  version: integer("version").notNull(),
+  status: portalFeedbackStatus("status").notNull(),
+  replyChanged: boolean("reply_changed").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [unique("portal_feedback_events_version_key").on(table.feedbackId, table.version)])

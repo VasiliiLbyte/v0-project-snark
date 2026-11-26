@@ -14,7 +14,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   const { items } = useSidebarNavigation()
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div data-feedback-viewport className="flex h-screen flex-col overflow-hidden">
       <Header onMenuClick={() => setSidebarOpen((prev) => !prev)} />
       <div className="flex flex-1 overflow-hidden">
         <Sidebar

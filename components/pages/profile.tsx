@@ -197,9 +197,12 @@ export function Profile({ data }: { data: ProfileData }) {
             <p className="flex items-center gap-2"><Mail className="h-4 w-4" /> {display.email}</p>
           </div>
 
-          <Button type="button" variant="outline" onClick={() => setSheetOpen(true)}>
-            Редактировать
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => setSheetOpen(true)}>
+              Редактировать
+            </Button>
+            <Button asChild variant="outline"><Link href="/profile/feedback">Мои обращения</Link></Button>
+          </div>
         </Card>
       )}
 

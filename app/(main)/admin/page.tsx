@@ -20,6 +20,16 @@ export default async function AdminPage() {
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2">
+        {isAdmin && (
+          <Card className="p-6">
+            <h2 className="text-lg font-semibold text-card-foreground">Замечания и предложения</h2>
+            <p className="text-sm text-muted-foreground">Обращения сотрудников о работе портала.</p>
+            <div>
+              <Button asChild><Link href="/admin/feedback">Открыть реестр</Link></Button>
+            </div>
+          </Card>
+        )}
+
         <Card className="p-6">
           <h2 className="text-lg font-semibold text-card-foreground">Сотрудники</h2>
           <p className="mt-2 text-sm text-muted-foreground">
