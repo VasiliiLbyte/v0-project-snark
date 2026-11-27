@@ -14,7 +14,7 @@ export default async function WorkspacePage() {
   const session = await getServerSession()
   if (!session) redirect("/login")
 
-  const tools = await getWorkspaceTools(session.userId)
+  const tools = await getWorkspaceTools(session)
 
   return (
     <div className="mx-auto w-full max-w-[96rem] space-y-6 pb-6">
@@ -27,27 +27,35 @@ export default async function WorkspacePage() {
         </Card>
       ) : (
         <ul aria-label="Рабочие инструменты" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {tools.map((tool) => (
-            <li key={tool.href} className="min-w-0">
-              <Link href={tool.href} className="group block h-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                <Card className="h-full gap-4 p-5 transition-colors hover:border-ring">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1.5">
-                      <h2 className="text-xl text-primary">{tool.title}</h2>
-                      <p className="text-sm text-foreground/75 [overflow-wrap:anywhere]">{tool.context}</p>
-                    </div>
-                    <ArrowRight className="mt-1 size-5 shrink-0 text-secondary transition-transform group-hover:translate-x-1" aria-hidden="true" />
+          {tools.map((tool) => {
+            const available = tool.activeCount !== null
+            const card = (
+              <Card className={`h-full gap-4 p-5 ${available ? "transition-colors hover:border-ring" : ""}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1.5">
+                    <h2 className="text-xl text-primary">{tool.title}</h2>
+                    {available && <p className="text-sm text-foreground/75 [overflow-wrap:anywhere]">{tool.context}</p>}
                   </div>
-                  <div><WorkspaceActiveCount count={tool.activeCount} /></div>
+                  {available && <ArrowRight className="mt-1 size-5 shrink-0 text-secondary transition-transform group-hover:translate-x-1" aria-hidden="true" />}
+                </div>
+                <div><WorkspaceActiveCount count={tool.activeCount} /></div>
+                {tool.duties.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {tool.duties.map((duty) => (
                       <Badge key={duty} variant="outline" className="border-secondary/20 bg-secondary/10 text-secondary">{duty}</Badge>
                     ))}
                   </div>
-                </Card>
-              </Link>
-            </li>
-          ))}
+                )}
+              </Card>
+            )
+            return (
+              <li key={tool.href} className="min-w-0">
+                {available ? (
+                  <Link href={tool.href} className="group block h-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{card}</Link>
+                ) : card}
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>

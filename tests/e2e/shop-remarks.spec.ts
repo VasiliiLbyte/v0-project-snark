@@ -16,12 +16,12 @@ function testConfig() {
   return JSON.parse(process.env.SHOP_REMARKS_PILOT_CONFIG ?? "{}") as { technologistIds: [string, string] }
 }
 
-async function signIn(browser: Browser, role: "master" | "coordinator" | "technologist" | "alternate" | "outsider" | "employee") {
+async function signIn(browser: Browser, role: "master" | "coordinator" | "technologist" | "alternate" | "admin" | "employee") {
   const context = await browser.newContext({ baseURL: e2eBaseURL(), locale: "ru-RU", viewport: { width: 1920, height: 1080 } })
   switch (role) {
     case "master": await loginViaApi(context, credentialsFor("department_head")); break
     case "coordinator": await loginViaApi(context, credentialsFor("second_department_head")); break
-    case "outsider": await loginViaApi(context, credentialsFor("admin")); break
+    case "admin": await loginViaApi(context, credentialsFor("admin")); break
     default: await loginViaApi(context, {
       email: { technologist: "i.ivanov@snark.ru", alternate: "a.petrova@snark.ru", employee: "m.sidorov@snark.ru" }[role],
       password: process.env.DEMO_PASSWORD ?? "",
@@ -60,6 +60,54 @@ async function detail(api: APIRequestContext, id: string) {
 test.describe("Замечания цеха · пилот", () => {
   test.skip(!enabled, "Укажите конфигурацию и тестовые учётные записи пилота")
   test.describe.configure({ timeout: 90_000 })
+
+  test("настройка инструментов по ролям сохраняется и применяется к страницам и API", async ({ browser }) => {
+    const [admin, master] = await Promise.all([signIn(browser, "admin"), signIn(browser, "master")])
+    const settingsPath = "/api/admin/workspace-tools"
+    const setting = { toolId: "shop-remarks", role: "department_head", enabled: true }
+    try {
+      expect((await master.request.get(settingsPath)).status()).toBe(403)
+      expect((await master.request.put(settingsPath, { data: setting })).status()).toBe(403)
+      expect((await admin.request.put(settingsPath, { data: { ...setting, role: "admin", enabled: false } })).status()).toBe(400)
+      expect((await admin.request.put(settingsPath, { data: setting })).status()).toBe(200)
+      expect((await master.request.get(path)).status()).toBe(200)
+      expect((await admin.request.get(path)).status()).toBe(200)
+
+      const administration = await admin.newPage()
+      await administration.goto("/admin")
+      await administration.getByRole("link", { name: "Настроить доступ" }).click()
+      await expect(administration.getByRole("heading", { name: "Инструменты по ролям" })).toBeVisible()
+      await expect(administration.getByText("Всегда доступен", { exact: true })).toBeVisible()
+
+      const toggle = administration.getByRole("switch", { name: /Замечания цеха.*Руководитель отдела/ })
+      await expect(toggle).toBeChecked()
+      await toggle.click()
+      await expect(toggle).not.toBeChecked()
+      await administration.reload()
+      await expect(toggle).not.toBeChecked()
+
+      expect((await master.request.get(path)).status()).toBe(403)
+      expect(await (await master.request.get(`${path}/access`)).json()).toEqual({ enabled: false })
+      const masterPage = await master.newPage()
+      await masterPage.goto(workspace)
+      await expect(masterPage.getByRole("heading", { name: "Инструменты пока не назначены" })).toBeVisible()
+      await masterPage.goto(register)
+      await expect(masterPage.getByRole("heading", { name: "Недостаточно прав доступа" })).toBeVisible()
+
+      const adminPage = await admin.newPage()
+      await openWorkspaceTool(adminPage, "Назначение исполнителей")
+      expect((await admin.request.get(path)).status()).toBe(200)
+
+      await toggle.click()
+      await expect(toggle).toBeChecked()
+      expect((await master.request.get(path)).status()).toBe(200)
+      await masterPage.goto(workspace)
+      await expect(masterPage.getByRole("link", { name: /^Замечания цеха/ })).toBeVisible()
+    } finally {
+      await admin.request.put(settingsPath, { data: setting })
+      await Promise.all([admin.close(), master.close()])
+    }
+  })
 
   test("мастер, координатор и исполнитель проводят замечание из ЦРП до результата", async ({ browser }) => {
     const [master, coordinator, technologist] = await Promise.all([
@@ -344,7 +392,7 @@ test.describe("Замечания цеха · пилот", () => {
   test("повтор формы, конфликт версий и переназначение сохраняют права и историю", async ({ browser }) => {
     const [master, coordinator, technologist, alternate, outsider] = await Promise.all([
       signIn(browser, "master"), signIn(browser, "coordinator"), signIn(browser, "technologist"),
-      signIn(browser, "alternate"), signIn(browser, "outsider"),
+      signIn(browser, "alternate"), signIn(browser, "employee"),
     ])
     try {
       expect((await outsider.request.get(path)).status()).toBe(403)

@@ -36,15 +36,25 @@ export function Dashboard({ news, colleagues, tools }: {
           <section aria-labelledby="dashboard-workspace">
             {tools.length > 0 ? (
               <ul aria-label="Рабочие инструменты" className="grid gap-3">
-                {tools.map((tool) => (
-                  <li key={tool.href}>
-                    <Link href={tool.href} className="flex h-full flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 hover:border-ring focus-visible:outline-2 focus-visible:outline-ring">
+                {tools.map((tool) => {
+                  const content = (
+                    <>
                       <span className="font-semibold text-primary">{tool.title}</span>
                       {" "}
                       <WorkspaceActiveCount count={tool.activeCount} />
-                    </Link>
-                  </li>
-                ))}
+                    </>
+                  )
+                  const layout = "flex h-full flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4"
+                  return (
+                    <li key={tool.href}>
+                      {tool.activeCount === null ? <div className={layout}>{content}</div> : (
+                        <Link href={tool.href} className={`${layout} hover:border-ring focus-visible:outline-2 focus-visible:outline-ring`}>
+                          {content}
+                        </Link>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             ) : <p className="rounded-lg border bg-card p-4 text-sm text-foreground/75">Инструменты пока не назначены.</p>}
           </section>

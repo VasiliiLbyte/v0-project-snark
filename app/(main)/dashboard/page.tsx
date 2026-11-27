@@ -14,7 +14,7 @@ export default async function DashboardPage() {
   const [news, colleagues, tools] = await Promise.all([
     loadNewsData({ page: 1, limit: 5 }),
     loadContactsData({ page: 1, limit: colleaguesPreviewLimit }),
-    getWorkspaceTools(session.userId),
+    getWorkspaceTools(session),
   ])
   return <Dashboard news={news.items} colleagues={colleagues.employees.slice(0, colleaguesPreviewLimit)} tools={tools} />
 }

@@ -16,6 +16,14 @@ export default async function AdminPage() {
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="p-6">
+          <h2 className="text-lg font-semibold text-card-foreground">Инструменты по ролям</h2>
+          <p className="text-sm text-muted-foreground">Доступ к инструментам цифрового рабочего пространства.</p>
+          <div>
+            <Button asChild><Link href="/admin/workspace-tools">Настроить доступ</Link></Button>
+          </div>
+        </Card>
+
+        <Card className="p-6">
           <h2 className="text-lg font-semibold text-card-foreground">Замечания и предложения</h2>
           <p className="text-sm text-muted-foreground">Обращения сотрудников о работе портала.</p>
           <div>

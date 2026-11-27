@@ -7,6 +7,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   time,
   timestamp,
@@ -26,6 +27,12 @@ import {
 } from "@/types/shop-remarks"
 
 export const userRoleEnum = pgEnum("user_role", ["admin", "department_head"])
+
+export const workspaceToolRoleSettings = pgTable("workspace_tool_role_settings", {
+  toolId: text("tool_id").notNull(),
+  role: userRoleEnum("role").notNull(),
+  enabled: boolean("enabled").notNull(),
+}, (table) => [primaryKey({ columns: [table.toolId, table.role] })])
 
 export const departments = pgTable(
   "departments",
