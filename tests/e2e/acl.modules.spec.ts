@@ -19,7 +19,7 @@ for (const role of TEST_ACCOUNTS) {
       const response = await page.goto("/dashboard")
       expect(response?.status()).toBe(200)
       await expect(page.getByRole("heading", { name: "Главная", exact: true })).toBeVisible()
-      await expect(page.getByText(/^Версия портала \d+\.\d+\.\d+$/)).toBeVisible()
+      await expect(page.getByText(/^Версия портала \d+\.\d+\.\d+( · [0-9a-f]{7})?$/)).toBeVisible()
     })
 
     test("tasks: /tasks → 200, заголовок «Задачи»", async ({ page }) => {

@@ -21,6 +21,7 @@ import {
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { isVisiblePortalLink } from "@/lib/navigation/sections"
+import { buildCommit } from "@/lib/config/release-metadata"
 import type { UserRole } from "@/types/auth"
 import type { SidebarItem } from "@/types/portal"
 import { cn } from '@/lib/utils'
@@ -168,7 +169,7 @@ export function Sidebar({
           )}
         </nav>
         <p className="shrink-0 border-t border-sidebar-border px-6 py-3 text-xs text-sidebar-foreground/70">
-          Версия портала {packageMetadata.version}
+          Версия портала {packageMetadata.version}{buildCommit && ` · ${buildCommit}`}
         </p>
       </aside>
     </>
