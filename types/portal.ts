@@ -463,6 +463,7 @@ export interface AdminPortalUserItem {
   email: string
   firstName: string
   lastName: string
+  middleName?: string | null
   role: UserRole
   isActive: boolean
   departmentName: string | null
@@ -479,6 +480,7 @@ export interface AdminPortalUserCreatePayload {
   password: string
   firstName: string
   lastName: string
+  middleName: string
   role: UserRole
   departmentId?: string | null
 }

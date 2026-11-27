@@ -3,7 +3,7 @@ import { isVisiblePortalLink, WORKSPACE_PATH } from "@/lib/navigation/sections"
 import { resolveSidebarItems } from "@/lib/navigation/sidebar-items"
 
 describe("навигация ЦРП", () => {
-  it.each(["/protocols", "/chat?peer=test", "/structure", "/about", "/calendar", "/knowledge/article#section", "/tasks?scope=mine", "/contacts"])(
+  it.each(["/protocols", "/chat?peer=test", "/structure", "/about", "/calendar", "/knowledge/article#section", "/tasks?scope=mine", "/contacts", "/support"])(
     "скрывает ссылку %s из навигации",
     (href) => expect(isVisiblePortalLink(href)).toBe(false),
   )
@@ -16,5 +16,6 @@ describe("навигация ЦРП", () => {
     expect(items.some((item) => item.href === "/shop-remarks")).toBe(false)
     expect(items.every((item) => isVisiblePortalLink(item.href))).toBe(true)
     expect(isVisiblePortalLink("/admin/knowledge")).toBe(true)
+    expect(isVisiblePortalLink("/profile/feedback")).toBe(true)
   })
 })

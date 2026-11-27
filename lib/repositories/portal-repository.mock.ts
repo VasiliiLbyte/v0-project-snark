@@ -1546,6 +1546,7 @@ export const mockPortalRepository: PortalRepository = {
       email,
       firstName: payload.firstName.trim(),
       lastName: payload.lastName.trim(),
+      middleName: payload.middleName.trim(),
       role: payload.role,
       isActive: true,
       departmentName: deptName,

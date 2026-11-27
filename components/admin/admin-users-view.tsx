@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useAuth } from "@/hooks/use-auth"
+import { formatFullName } from "@/lib/portal-data/format-name"
 import { cn } from "@/lib/utils"
 import type { AdminDepartmentItem, AdminPortalUserItem } from "@/types/portal"
 import { USER_ROLE_LABELS } from "@/lib/auth/roles"
@@ -201,7 +202,7 @@ export function AdminUsersView() {
                     className={cn(!row.isActive && "bg-muted/60 text-muted-foreground [&>td]:opacity-80")}
                   >
                     <TableCell className="font-medium">
-                      {row.lastName} {row.firstName}
+                      {formatFullName(row.lastName, row.firstName, row.middleName)}
                     </TableCell>
                     <TableCell>
                       <a className="text-primary underline-offset-4 hover:underline" href={`mailto:${row.email}`}>
@@ -221,7 +222,7 @@ export function AdminUsersView() {
                             variant="ghost"
                             size="icon"
                             className="size-8"
-                            aria-label={`Действия для ${row.lastName} ${row.firstName}`}
+                            aria-label={`Действия для ${formatFullName(row.lastName, row.firstName, row.middleName)}`}
                           >
                             <MoreHorizontal className="size-4" />
                           </Button>
@@ -305,7 +306,7 @@ export function AdminUsersView() {
             <AlertDialogTitle>Удалить пользователя?</AlertDialogTitle>
             <AlertDialogDescription>
               {deleteTarget
-                ? `Учётная запись ${deleteTarget.lastName} ${deleteTarget.firstName} (${deleteTarget.email}) будет удалена без возможности восстановления. Профиль сотрудника и активные сессии входа будут удалены.`
+                ? `Учётная запись ${formatFullName(deleteTarget.lastName, deleteTarget.firstName, deleteTarget.middleName)} (${deleteTarget.email}) будет удалена без возможности восстановления. Профиль сотрудника и активные сессии входа будут удалены.`
                 : null}
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { MIN_PASSWORD_LENGTH } from "@/lib/validators/auth"
 
 export function AdminUsersCredentialsDialog(props: {
   open: boolean
@@ -115,7 +116,7 @@ export function AdminUsersCredentialsDialog(props: {
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Минимум 12 символов. Пользователь сменит его при следующем входе.
+              Минимум {MIN_PASSWORD_LENGTH} символов. Пользователь сменит его при следующем входе.
             </p>
           </div>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}

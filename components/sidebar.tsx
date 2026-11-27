@@ -137,31 +137,35 @@ export function Sidebar({
             )
           })}
 
-          <div className="mb-2 mt-6 px-3 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/50">
-            Дополнительно
-          </div>
-          {secondaryItems.map((item) => {
-            const Icon = item.icon
-            const hrefPath = item.href.split("?")[0] ?? item.href
-            const isActive =
-              pathname === hrefPath || pathname.startsWith(`${hrefPath}/`)
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                onClick={onClose}
-                className={cn(
-                  'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors',
-                  isActive
-                    ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                    : 'text-sidebar-foreground/70 hover:bg-sidebar-primary hover:text-sidebar-foreground'
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </Link>
-            )
-          })}
+          {secondaryItems.length > 0 && (
+            <>
+              <div className="mb-2 mt-6 px-3 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/50">
+                Дополнительно
+              </div>
+              {secondaryItems.map((item) => {
+                const Icon = item.icon
+                const hrefPath = item.href.split("?")[0] ?? item.href
+                const isActive =
+                  pathname === hrefPath || pathname.startsWith(`${hrefPath}/`)
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    onClick={onClose}
+                    className={cn(
+                      'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+                      isActive
+                        ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                        : 'text-sidebar-foreground/70 hover:bg-sidebar-primary hover:text-sidebar-foreground'
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </Link>
+                )
+              })}
+            </>
+          )}
         </nav>
         <p className="shrink-0 border-t border-sidebar-border px-6 py-3 text-xs text-sidebar-foreground/70">
           Версия портала {packageMetadata.version}

@@ -14,6 +14,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import {
+  AVATAR_PREVIEW_SIZE,
   AVATAR_VIEWPORT_SIZE,
   cropAvatarFile,
   DEFAULT_AVATAR_CROP,
@@ -27,6 +28,12 @@ interface AvatarImageEditorProps {
   onOpenChange: (open: boolean) => void
   onConfirm: (file: File) => void
 }
+
+const cropDiameter = AVATAR_VIEWPORT_SIZE / AVATAR_PREVIEW_SIZE * 100
+const arrowOffsets = new Map([
+  ["ArrowLeft", [-8, 0]], ["ArrowRight", [8, 0]],
+  ["ArrowUp", [0, -8]], ["ArrowDown", [0, 8]],
+])
 
 export function AvatarImageEditor({ file, open, onOpenChange, onConfirm }: AvatarImageEditorProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -58,19 +65,25 @@ export function AvatarImageEditor({ file, open, onOpenChange, onConfirm }: Avata
   }
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return
-    const deltaX = event.clientX - dragRef.current.startX
-    const deltaY = event.clientY - dragRef.current.startY
+    const drag = dragRef.current
+    if (!drag) return
+    const ratio = AVATAR_PREVIEW_SIZE / event.currentTarget.getBoundingClientRect().width
     setCrop((prev) => ({
       ...prev,
-      offsetX: dragRef.current!.originX + deltaX,
-      offsetY: dragRef.current!.originY + deltaY,
+      offsetX: drag.originX + (event.clientX - drag.startX) * ratio,
+      offsetY: drag.originY + (event.clientY - drag.startY) * ratio,
     }))
   }
 
-  const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+  const onDragEnd = () => {
     dragRef.current = null
-    event.currentTarget.releasePointerCapture(event.pointerId)
+  }
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const offset = arrowOffsets.get(event.key)
+    if (!offset) return
+    event.preventDefault()
+    setCrop((prev) => ({ ...prev, offsetX: prev.offsetX + offset[0], offsetY: prev.offsetY + offset[1] }))
   }
 
   const handleConfirm = useCallback(async () => {
@@ -92,7 +105,7 @@ export function AvatarImageEditor({ file, open, onOpenChange, onConfirm }: Avata
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" closeLabel="Закрыть">
         <DialogHeader>
           <DialogTitle>Редактирование фото</DialogTitle>
           <DialogDescription>
@@ -103,14 +116,17 @@ export function AvatarImageEditor({ file, open, onOpenChange, onConfirm }: Avata
         <div className="space-y-4">
           <div
             className={cn(
-              "relative mx-auto overflow-hidden rounded-full border-2 border-primary bg-muted",
-              "touch-none cursor-grab active:cursor-grabbing"
+              "relative mx-auto aspect-square w-full overflow-hidden rounded-lg bg-muted ring-1 ring-inset ring-border",
+              "touch-none cursor-grab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:cursor-grabbing"
             )}
-            style={{ width: AVATAR_VIEWPORT_SIZE, height: AVATAR_VIEWPORT_SIZE }}
+            style={{ maxWidth: AVATAR_PREVIEW_SIZE }}
+            role="group"
+            aria-label="Положение фото"
+            tabIndex={0}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
+            onLostPointerCapture={onDragEnd}
+            onKeyDown={onKeyDown}
           >
             {previewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -118,16 +134,14 @@ export function AvatarImageEditor({ file, open, onOpenChange, onConfirm }: Avata
                 src={previewUrl}
                 alt="Предпросмотр"
                 draggable={false}
-                className="pointer-events-none absolute left-1/2 top-1/2 max-w-none select-none"
+                className="pointer-events-none absolute inset-0 size-full select-none object-contain"
                 style={{
-                  transform: `translate(calc(-50% + ${crop.offsetX}px), calc(-50% + ${crop.offsetY}px)) scale(${crop.scale})`,
-                  transformOrigin: "center center",
-                  width: AVATAR_VIEWPORT_SIZE,
-                  height: AVATAR_VIEWPORT_SIZE,
-                  objectFit: "cover",
+                  transform: `translate(${crop.offsetX / AVATAR_PREVIEW_SIZE * 100}%, ${crop.offsetY / AVATAR_PREVIEW_SIZE * 100}%) scale(${crop.scale})`,
                 }}
               />
             ) : null}
+            <div aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white ring-1 ring-primary"
+              style={{ width: `${cropDiameter}%` }} />
           </div>
 
           <div className="space-y-2">
@@ -138,6 +152,7 @@ export function AvatarImageEditor({ file, open, onOpenChange, onConfirm }: Avata
             <div className="flex items-center gap-3">
               <ZoomOut className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <Slider
+                aria-label="Масштаб фото"
                 min={100}
                 max={300}
                 step={1}

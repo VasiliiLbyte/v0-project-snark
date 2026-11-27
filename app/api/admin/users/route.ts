@@ -60,8 +60,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => null)
     const parsed = adminPortalUserCreateSchema.safeParse(body)
     if (!parsed.success) {
+      const middleNameError = parsed.error.flatten().fieldErrors.middleName?.[0]
       const payload = apiErrorSchema.parse({
-        error: "Проверьте рабочий email, имя, фамилию и роль пользователя",
+        error: middleNameError ?? "Проверьте рабочий email, ФИО и роль пользователя",
         code: "INVALID_PAYLOAD",
       })
       return NextResponse.json(payload, { status: 400 })

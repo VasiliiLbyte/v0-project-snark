@@ -458,6 +458,7 @@ export const adminPortalUserItemSchema = z.object({
   email: z.string().email(),
   firstName: z.string(),
   lastName: z.string(),
+  middleName: z.string().nullable().optional(),
   role: portalUserRoleSchema,
   isActive: z.boolean(),
   departmentName: z.string().nullable(),
@@ -481,6 +482,8 @@ export const adminPortalUserCreateSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
+  middleName: z.string({ required_error: "Укажите отчество" }).trim()
+    .min(1, "Укажите отчество").max(100, "Отчество должно содержать до 100 символов"),
   role: portalUserRoleSchema,
   departmentId: z.string().uuid().optional().nullable(),
 })

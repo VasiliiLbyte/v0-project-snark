@@ -14,6 +14,7 @@ import type { AdminDepartmentItem } from "@/types/portal"
 const emptyForm = {
   firstName: "",
   lastName: "",
+  middleName: "",
   email: "",
   role: "department_head" as UserRole,
   departmentId: "",
@@ -119,6 +120,11 @@ export function AdminUsersCreateSheet(props: {
                 <Label htmlFor="create-lastName">Фамилия</Label>
                 <Input id="create-lastName" required maxLength={100} value={form.lastName}
                   onChange={(event) => setForm({ ...form, lastName: event.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="create-middleName">Отчество</Label>
+                <Input id="create-middleName" required maxLength={100} autoComplete="additional-name" value={form.middleName}
+                  onChange={(event) => setForm({ ...form, middleName: event.target.value })} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="create-email">Рабочий email (логин)</Label>

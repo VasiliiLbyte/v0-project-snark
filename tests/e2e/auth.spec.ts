@@ -88,17 +88,24 @@ test.describe("Сквозные сценарии авторизации", () => 
     const admin = await browser.newContext({ baseURL: e2eBaseURL() })
     const firstLogin = await browser.newContext({ baseURL: e2eBaseURL(), viewport: { width: 375, height: 812 } })
     const login = `onboarding-${randomUUID()}@snark.ru`
-    const newPassword = randomUUID()
+    const newPassword = randomUUID().slice(0, 8)
     let userId: string | undefined
 
     try {
       await loginViaApi(admin, credentialsFor("admin"))
+      const withoutMiddleName = await admin.request.post("/api/admin/users", {
+        data: { email: login, firstName: "Проверка", lastName: "Первыйвход", role: "department_head" },
+      })
+      expect(withoutMiddleName.status()).toBe(400)
+      expect(await withoutMiddleName.json()).toMatchObject({ error: "Укажите отчество" })
       const adminPage = await admin.newPage()
       await adminPage.goto("/admin/users")
       await adminPage.getByRole("button", { name: "Создать пользователя", exact: true }).click()
       const form = adminPage.getByRole("dialog", { name: "Создать пользователя" })
       await form.getByLabel("Имя", { exact: true }).fill("Проверка")
       await form.getByLabel("Фамилия").fill("Первыйвход")
+      await expect(form.getByLabel("Отчество")).toHaveAttribute("required", "")
+      await form.getByLabel("Отчество").fill("Тестович")
       await form.getByLabel("Рабочий email (логин)").fill(login)
       await form.getByRole("combobox", { name: "Роль", exact: true }).click()
       await expect(adminPage.getByRole("option")).toHaveText(["Администратор", "Руководитель отдела"])
@@ -111,7 +118,7 @@ test.describe("Сквозные сценарии авторизации", () => 
       expect(response.status()).toBe(201)
       const data = await response.json()
       userId = data.item.id
-      expect(data.item.role).toBe("department_head")
+      expect(data.item).toMatchObject({ role: "department_head", middleName: "Тестович" })
       expect(response.headers()["cache-control"]).toContain("no-store")
       const temporaryPassword: string = data.credentials.temporaryPassword
       const credentials = adminPage.getByRole("dialog", { name: "Учётная запись создана" })
@@ -126,6 +133,11 @@ test.describe("Сквозные сценарии авторизации", () => 
       await page.getByRole("button", { name: "Войти", exact: true }).click()
       await expect(page).toHaveURL(/\/change-password$/)
       await expect(page.getByRole("heading", { name: "Смените временный пароль" })).toBeVisible()
+      const shortPassword = newPassword.slice(0, -1)
+      const invalidPassword = await firstLogin.request.post("/api/auth/change-password", {
+        data: { password: shortPassword, confirmation: shortPassword },
+      })
+      expect(invalidPassword.status()).toBe(400)
       expect((await firstLogin.request.get("/api/users/me")).status()).toBe(401)
       expect((await firstLogin.request.post("/api/auth/refresh")).status()).toBe(401)
       expect((await firstLogin.request.get("/dashboard", { maxRedirects: 0 })).status()).toBe(307)
@@ -144,6 +156,8 @@ test.describe("Сквозные сценарии авторизации", () => 
       await expect(page.getByRole("link", { name: /^Админ-панель/ })).toHaveCount(0)
       expect((await firstLogin.request.get("/api/admin/users")).status()).toBe(403)
       expect((await firstLogin.request.get("/api/tasks")).status()).toBe(200)
+      await page.goto("/profile")
+      await expect(page.getByRole("heading", { name: "Первыйвход Проверка Тестович", exact: true })).toBeVisible()
       expect((await firstLogin.request.post("/api/auth/login", { data: { email: login, password: temporaryPassword } })).status()).toBe(401)
       const subsequentLogin = await firstLogin.request.post("/api/auth/login", { data: { email: login, password: newPassword } })
       expect(subsequentLogin.status()).toBe(200)

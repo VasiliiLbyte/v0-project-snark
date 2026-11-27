@@ -373,6 +373,7 @@ type AdminPortalUserRow = {
   email: string
   firstName: string
   lastName: string
+  middleName: string | null
   role: UserRole
   isActive: boolean
   createdAt: Date
@@ -386,6 +387,7 @@ function mapAdminPortalUserRow(row: AdminPortalUserRow): AdminPortalUserItem {
     email: row.email,
     firstName: row.firstName,
     lastName: row.lastName,
+    middleName: row.middleName,
     role: row.role,
     isActive: row.isActive,
     departmentName: row.departmentName,
@@ -401,6 +403,7 @@ async function selectAdminPortalUserById(id: string, database: Pick<typeof db, "
       email: users.email,
       firstName: users.firstName,
       lastName: users.lastName,
+      middleName: employeeProfiles.middleName,
       role: users.role,
       isActive: users.isActive,
       createdAt: users.createdAt,
@@ -408,12 +411,13 @@ async function selectAdminPortalUserById(id: string, database: Pick<typeof db, "
       departmentName: departments.name,
     })
     .from(users)
+    .leftJoin(employeeProfiles, eq(users.id, employeeProfiles.userId))
     .leftJoin(departments, eq(users.departmentId, departments.id))
     .where(eq(users.id, id))
     .limit(1)
 
   if (!row) return null
-  return mapAdminPortalUserRow(row as AdminPortalUserRow)
+  return mapAdminPortalUserRow(row)
 }
 
 export const drizzlePortalRepository: PortalRepository = {
@@ -2665,6 +2669,7 @@ export const drizzlePortalRepository: PortalRepository = {
         email: users.email,
         firstName: users.firstName,
         lastName: users.lastName,
+        middleName: employeeProfiles.middleName,
         role: users.role,
         isActive: users.isActive,
         createdAt: users.createdAt,
@@ -2672,11 +2677,12 @@ export const drizzlePortalRepository: PortalRepository = {
         departmentName: departments.name,
       })
       .from(users)
+      .leftJoin(employeeProfiles, eq(users.id, employeeProfiles.userId))
       .leftJoin(departments, eq(users.departmentId, departments.id))
       .orderBy(asc(users.lastName), asc(users.firstName))
 
     return {
-      items: rows.map((row) => mapAdminPortalUserRow(row as AdminPortalUserRow)),
+      items: rows.map(mapAdminPortalUserRow),
     }
   },
 
@@ -2719,7 +2725,12 @@ export const drizzlePortalRepository: PortalRepository = {
       if (!created) {
         throw new PortalUserMutationError("Пользователь с таким email уже существует", "CONFLICT", 409)
       }
-      await tx.insert(employeeProfiles).values({ userId: created.id, presence: "office", updatedAt: now })
+      await tx.insert(employeeProfiles).values({
+        userId: created.id,
+        middleName: payload.middleName.trim(),
+        presence: "office",
+        updatedAt: now,
+      })
       const item = await selectAdminPortalUserById(created.id, tx)
       if (!item) {
         throw new PortalUserMutationError("Не удалось загрузить созданного пользователя", "INTERNAL_ERROR", 500)
