@@ -1,0 +1,7 @@
+# Single HTTPS origin for a LAN pilot addressed by IP.
+services:
+  caddy:
+    environment:
+      SNARK_LAN_CIDR: ${SNARK_LAN_CIDR:?}
+    volumes:
+      - ./deploy/ubuntu/Caddyfile.ip:/etc/caddy/Caddyfile:ro
