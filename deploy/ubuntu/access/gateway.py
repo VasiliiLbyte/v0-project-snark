@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 from datetime import UTC, datetime
+from ipaddress import IPv4Address
 from pathlib import Path, PurePosixPath
 
 ROOT = Path("/srv/snark")
@@ -19,7 +20,6 @@ RELEASES = ROOT / "releases"
 TEMPLATE = Path("/etc/snark-deploy/template")
 ENV_FILE = ROOT / ".env.local"
 DATABASE = "snark_portal"
-PORTAL_URL = "https://192.168.3.204/login"
 CA = ROOT / "snark-local-ca.crt"
 RECIPIENT = TEMPLATE.parent / "backup-recipient.crt"
 RELEASE_PATTERN = r"snark-[0-9a-f]{20}"
@@ -59,8 +59,20 @@ def active():
 
 
 def https():
-    run(["/usr/bin/curl", "--noproxy", "*", "--cacert", str(CA), "--max-time", "15",
-         "-fsS", "-o", "/dev/null", PORTAL_URL])
+    settings = {}
+    for line in ENV_FILE.read_text().splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() in {"PORTAL_ORIGIN", "SNARK_BIND_IP"}:
+            settings[key.strip()] = value.strip().strip("\"'")
+    origin = settings.get("PORTAL_ORIGIN", "")
+    host = re.fullmatch(r"https://([a-zA-Z0-9][a-zA-Z0-9.-]*)", origin)
+    if not host:
+        raise ValueError("PORTAL_ORIGIN must be an HTTPS origin")
+    address = str(IPv4Address(settings.get("SNARK_BIND_IP", "")))
+    args = ["/usr/bin/curl", "--noproxy", "*", "--resolve", f"{host[1]}:443:{address}"]
+    if host[1] == address:
+        args += ["--cacert", str(CA)]
+    run([*args, "--max-time", "15", "-fsS", "-o", "/dev/null", f"{origin}/login"])
 
 
 def status():

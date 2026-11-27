@@ -47,6 +47,16 @@ dc() { docker compose --env-file /srv/snark/.env.local -f compose.ubuntu.yml -f 
 
 Порт 443 слушает указанный IP. Caddy допускает подключения из заданной подсети и отдаёт вложения по подписанным ссылкам с того же адреса. При переходе на два DNS-имени заполните адреса и сертификат по разделу «Подготовка», верните основное определение `dc` и выполните `dc up -d --wait caddy`.
 
+На `192.168.3.204` SSH разрешён системной группе `sudo` и отдельной группе `snark-deploy`. Правило `AllowGroups sudo snark-deploy` находится в `/etc/ssh/sshd_config.d/00-snark-administrator-access.conf`. Администратор `snark` может войти по ключу или паролю. Ключ `snark-deploy` запускает только шлюз выкладки. Порт `80` обслуживает Nextcloud через `snap.nextcloud.apache.service`. Доступ сотрудников к СНАРК идёт по HTTPS на `443`.
+
+## HTTPS на portal.snark.ru
+
+Авторитетные DNS-серверы `ns1.hosting.reg.ru` и `ns2.hosting.reg.ru` возвращают `portal.snark.ru` → `192.168.3.204`. Caddy сохраняет привязку к внутреннему IP и пропускает запросы из `192.168.3.0/24` и `192.168.0.0/24`. Обе сети перечислены через пробел в `SNARK_LAN_CIDR`. Портал и подписанные ссылки RustFS используют один HTTPS-адрес. В `/srv/snark/.env.local` заданы `PORTAL_HOST` и `S3_HOST` со значением `portal.snark.ru`, `PORTAL_ORIGIN` и `S3_PUBLIC_ENDPOINT` со значением `https://portal.snark.ru`, `SNARK_TLS_DIR` со значением `/srv/snark/tls-portal.snark.ru`.
+
+Certbot выпустил сертификат Let’s Encrypt через TXT `_acme-challenge.portal.snark.ru` и хранит его в `/etc/letsencrypt/live/portal.snark.ru/`. Caddy загружает копии `fullchain.pem` и `privkey.pem` из `SNARK_TLS_DIR`. Сертификат действителен до 25.02.2027. Выпуск работает в ручном режиме DNS-01. При продлении добавьте новый TXT по запросу Certbot, обновите файлы в `SNARK_TLS_DIR` с прежними правами и пересоздайте Caddy через Compose. Исходная конфигурация IP-доступа сохранена в `/srv/snark/backups/portal-domain.jvXtu3`.
+
+Шлюз `snark-deploy` проверяет имя из `PORTAL_ORIGIN` на IP `SNARK_BIND_IP`. Для DNS-имени используется системное хранилище доверия. Для IP-адреса используется публичный сертификат локального УЦ СНАРК.
+
 ## Обновление, копия и откат
 
 Перед обновлением сохраните предыдущий SHA, файл окружения в защищённом хранилище и согласованную копию данных. Следующие команды приостанавливают приём запросов на время копирования. Пример использует стандартный путь данных.
