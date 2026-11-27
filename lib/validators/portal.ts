@@ -208,6 +208,9 @@ export const documentsResponseSchema = z.object({
   limit: z.number().int().min(1),
 })
 
+export const PROFILE_AVATAR_PATH = "/api/users/avatars/"
+export const profileAvatarIdSchema = z.string().uuid()
+
 export const profileUpdateSchema = z.object({
   phone: z.string().trim().max(40).optional(),
   avatarUrl: z
@@ -218,7 +221,9 @@ export const profileUpdateSchema = z.object({
       (value) =>
         value.length === 0 ||
         /^https?:\/\/.+/i.test(value) ||
-        value.startsWith("/uploads/avatars/"),
+        value.startsWith("/uploads/avatars/") ||
+        (value.startsWith(PROFILE_AVATAR_PATH) &&
+          profileAvatarIdSchema.safeParse(value.slice(PROFILE_AVATAR_PATH.length)).success),
       { message: "Некорректная ссылка на фото" }
     )
     .optional(),

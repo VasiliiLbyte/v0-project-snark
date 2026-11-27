@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { requireAuth, type AuthError } from "@/lib/auth/request-auth"
+import { AuthError, requireAuth } from "@/lib/auth/request-auth"
 import { writeAuditLog } from "@/lib/audit/log"
 import { getPortalRepositoryServer } from "@/lib/repositories/portal-repository.server"
 import { saveAvatarFile, validateAvatarFile } from "@/lib/storage/save-avatar-file"
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(payload, { status: 400 })
     }
 
-    const avatarUrl = await saveAvatarFile(auth.userId, file)
+    const avatarUrl = await saveAvatarFile(file)
     const updated = await getPortalRepositoryServer().updateProfile(auth.userId, { avatarUrl })
     const response = currentUserResponseSchema.parse({ profile: updated })
 
@@ -42,18 +42,16 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(response)
   } catch (error) {
-    const known = error as Partial<AuthError>
-    const message = error instanceof Error ? error.message : undefined
-    const status = known.status ?? 500
+    const status = error instanceof AuthError ? error.status : 500
     const payload =
-      status === 500
+      error instanceof AuthError
         ? apiErrorSchema.parse({
-            error: message && message !== "AUTH_ERROR" ? message : "Не удалось загрузить фото",
-            code: "INTERNAL_ERROR",
+            error: error.message,
+            code: error.code,
           })
         : apiErrorSchema.parse({
-            error: known.message ?? "Ошибка авторизации",
-            code: known.code ?? "AUTH_ERROR",
+            error: "Не удалось загрузить фото. Повторите попытку.",
+            code: "INTERNAL_ERROR",
           })
 
     await writeAuditLog({
