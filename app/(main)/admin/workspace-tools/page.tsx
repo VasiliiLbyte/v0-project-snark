@@ -2,13 +2,19 @@ import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { WorkspaceToolSettings } from "@/components/admin/workspace-tool-settings"
 import { requireAdminSession } from "@/lib/auth/server-session"
+import { getPortalRepositoryServer } from "@/lib/repositories/portal-repository.server"
 import { getWorkspaceToolRoleSettings } from "@/lib/workspace/permissions"
 
 export const metadata = { title: "Инструменты по ролям" }
 
 export default async function WorkspaceToolsSettingsPage() {
   await requireAdminSession()
-  const settings = await getWorkspaceToolRoleSettings()
+  const [settings, { items }] = await Promise.all([
+    getWorkspaceToolRoleSettings(),
+    getPortalRepositoryServer().listAdminDepartments(),
+  ])
+  const departments = items.filter(({ isArchived }) => !isArchived)
+    .map(({ id, name, parentName }) => ({ id, name, parentName }))
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-6">
@@ -18,9 +24,9 @@ export default async function WorkspaceToolsSettingsPage() {
       </Link>
       <header>
         <h1 className="text-3xl text-primary">Инструменты по ролям</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Доступ к инструментам ЦРП. Права на данные и назначения внутри инструмента действуют отдельно.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Выберите подразделения, руководителям которых нужны инструменты ЦРП.</p>
       </header>
-      <WorkspaceToolSettings initialSettings={settings} />
+      <WorkspaceToolSettings initialSettings={settings} departments={departments} />
     </div>
   )
 }

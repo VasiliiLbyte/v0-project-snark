@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto"
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test"
 import { shopRemarkToday } from "../../lib/shop-remarks/policy"
+import { adminPortalUserCreatedResponseSchema } from "../../lib/validators/portal"
+import type { WorkspaceToolRoleSetting } from "../../lib/workspace/tools"
+import type { AdminDepartmentsResponse, AdminPortalUsersResponse } from "../../types/portal"
 import { credentialsFor, e2eBaseURL, loginViaApi } from "./helpers/auth"
 
 const path = "/api/shop-remarks"
@@ -13,7 +16,7 @@ function date(daysAgo = 0) {
 }
 
 function testConfig() {
-  return JSON.parse(process.env.SHOP_REMARKS_PILOT_CONFIG ?? "{}") as { technologistIds: [string, string] }
+  return JSON.parse(process.env.SHOP_REMARKS_PILOT_CONFIG ?? "{}") as { departmentId: string; technologistIds: [string, string] }
 }
 
 async function signIn(browser: Browser, role: "master" | "coordinator" | "technologist" | "alternate" | "admin" | "employee") {
@@ -61,10 +64,16 @@ test.describe("Замечания цеха · пилот", () => {
   test.skip(!enabled, "Укажите конфигурацию и тестовые учётные записи пилота")
   test.describe.configure({ timeout: 90_000 })
 
-  test("настройка инструментов по ролям сохраняется и применяется к страницам и API", async ({ browser }) => {
-    const [admin, master] = await Promise.all([signIn(browser, "admin"), signIn(browser, "master")])
+  test("доступ по подразделениям и для всех руководителей сохраняется и даёт полный доступ к замечаниям", async ({ browser }) => {
+    const [admin, master, colleague, unassigned] = await Promise.all([
+      signIn(browser, "admin"), signIn(browser, "master"), signIn(browser, "employee"),
+      browser.newContext({ baseURL: e2eBaseURL() }),
+    ])
     const settingsPath = "/api/admin/workspace-tools"
-    const setting = { toolId: "shop-remarks", role: "department_head", enabled: true }
+    const setting = { toolId: "shop-remarks", role: "department_head", enabled: true, departmentScope: "pilot", departmentIds: [] }
+    const { settings } = await (await admin.request.get(settingsPath)).json() as { settings: WorkspaceToolRoleSetting[] }
+    const previous = settings.find(({ toolId, role }) => toolId === setting.toolId && role === setting.role)
+    let unassignedId: string | undefined
     try {
       expect((await master.request.get(settingsPath)).status()).toBe(403)
       expect((await master.request.put(settingsPath, { data: setting })).status()).toBe(403)
@@ -72,6 +81,32 @@ test.describe("Замечания цеха · пилот", () => {
       expect((await admin.request.put(settingsPath, { data: setting })).status()).toBe(200)
       expect((await master.request.get(path)).status()).toBe(200)
       expect((await admin.request.get(path)).status()).toBe(200)
+      expect((await colleague.request.get(path)).status()).toBe(403)
+
+      const { items: colleagues } = await (await admin.request.get("/api/admin/users")).json() as AdminPortalUsersResponse
+      const { items: departments } = await (await admin.request.get("/api/admin/departments")).json() as AdminDepartmentsResponse
+      const person = colleagues.find(({ email }) => email === "m.sidorov@snark.ru")!
+      const department = departments.find(({ name }) => name === person.departmentName)!
+      expect(department.id).not.toBe(testConfig().departmentId)
+      const masterAccount = colleagues.find(({ email }) => email === credentialsFor("department_head").email)
+      expect(masterAccount?.departmentName).not.toBe(department.name)
+      for (const departmentIds of [[], [randomUUID()]]) {
+        expect((await admin.request.put(settingsPath, { data: { ...setting, departmentScope: "selected", departmentIds } })).status()).toBe(400)
+      }
+
+      const email = `workspace-qa-${randomUUID()}@snark.ru`
+      const createdUser = await admin.request.post("/api/admin/users", {
+        data: { email, firstName: "Тест", lastName: "Руководитель", middleName: "Тестович", role: "department_head" },
+      })
+      expect(createdUser.status()).toBe(201)
+      const { item: user, credentials } = adminPortalUserCreatedResponseSchema.parse(await createdUser.json())
+      unassignedId = user.id
+      expect(user.departmentName).toBeNull()
+      const login = await unassigned.request.post("/api/auth/login", { data: { email, password: credentials.temporaryPassword } })
+      expect(login.ok()).toBe(true)
+      const password = randomUUID()
+      expect((await unassigned.request.post("/api/auth/change-password", { data: { password, confirmation: password } })).status()).toBe(200)
+      expect((await unassigned.request.get(path)).status()).toBe(403)
 
       const administration = await admin.newPage()
       await administration.goto("/admin")
@@ -80,13 +115,56 @@ test.describe("Замечания цеха · пилот", () => {
       await expect(administration.getByText("Всегда доступен", { exact: true })).toBeVisible()
 
       const toggle = administration.getByRole("switch", { name: /Замечания цеха.*Руководитель отдела/ })
+      const selected = administration.getByRole("radio", { name: "Выбранные подразделения" })
+      const all = administration.getByRole("radio", { name: "Все подразделения" })
+      const save = async () => {
+        await administration.getByRole("button", { name: "Сохранить", exact: true }).click()
+        await expect(administration.getByRole("status").filter({ hasText: "Доступ сохранён" })).toBeVisible()
+      }
       await expect(toggle).toBeChecked()
+      await selected.click()
+      const departmentChoice = administration.getByRole("checkbox", {
+        name: department.parentName ? `${department.name} · ${department.parentName}` : department.name, exact: true,
+      })
+      await departmentChoice.click()
+      await save()
+      await administration.reload()
+      await expect(selected).toBeChecked()
+      await expect(departmentChoice).toBeChecked()
+      expect((await master.request.get(path)).status()).toBe(403)
+      await administration.setViewportSize({ width: 375, height: 812 })
+      expect(await administration.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+
+      const colleaguePage = await colleague.newPage()
+      await openWorkspaceTool(colleaguePage, "Отработка замечаний")
+      await expect(colleaguePage.getByRole("button", { name: "Зарегистрировать замечание", exact: true })).toBeVisible()
+      const created = await colleague.request.post(path, { data: createPayload("Проверка доступа из другого отдела") })
+      expect(created.status()).toBe(201)
+      const { id } = (await created.json()).item
+      const { technologists } = await (await colleague.request.get(path)).json()
+      expect(technologists.map(({ id: userId }: { id: string }) => userId)).toContain(person.id)
+      expect((await admin.request.patch(`${path}/${id}`, {
+        data: { action: "assign", version: 1, assigneeId: unassignedId, plannedDate: date() },
+      })).status()).toBe(400)
+      for (const data of [
+        { action: "assign", version: 1, assigneeId: person.id, plannedDate: date() },
+        { action: "start", version: 2 },
+        { action: "resolve", version: 3, actualDate: date(), resolution: "Замечание устранено" },
+        { action: "handoff", version: 4, handoffDate: date(), noticeNumber: "QA-1" },
+      ]) {
+        expect((await colleague.request.patch(`${path}/${id}`, { data })).status()).toBe(200)
+      }
+      expect(await detail(admin.request, id)).toMatchObject({ status: "resolved", noticeNumber: "QA-1" })
+      expect((await unassigned.request.get(`${path}/${id}`)).status()).toBe(403)
+
       await toggle.click()
-      await expect(toggle).not.toBeChecked()
+      await save()
       await administration.reload()
       await expect(toggle).not.toBeChecked()
+      await expect(departmentChoice).toBeChecked()
 
       expect((await master.request.get(path)).status()).toBe(403)
+      expect((await colleague.request.get(`${path}/${id}`)).status()).toBe(403)
       expect(await (await master.request.get(`${path}/access`)).json()).toEqual({ enabled: false })
       const masterPage = await master.newPage()
       await masterPage.goto(workspace)
@@ -99,13 +177,24 @@ test.describe("Замечания цеха · пилот", () => {
       expect((await admin.request.get(path)).status()).toBe(200)
 
       await toggle.click()
+      await all.click()
+      await save()
+      await administration.reload()
       await expect(toggle).toBeChecked()
+      await expect(all).toBeChecked()
       expect((await master.request.get(path)).status()).toBe(200)
       await masterPage.goto(workspace)
       await expect(masterPage.getByRole("link", { name: /^Замечания цеха/ })).toBeVisible()
+      const unassignedPage = await unassigned.newPage()
+      await unassignedPage.goto("/dashboard")
+      await expect(unassignedPage.getByRole("link", { name: /^Замечания цеха/ })).toBeVisible()
+      await openWorkspaceTool(unassignedPage, "Назначение исполнителей")
+      await expect(unassignedPage.getByRole("button", { name: "Зарегистрировать замечание", exact: true })).toBeVisible()
+      expect(await detail(unassigned.request, id)).toMatchObject({ status: "resolved" })
     } finally {
-      await admin.request.put(settingsPath, { data: setting })
-      await Promise.all([admin.close(), master.close()])
+      await admin.request.put(settingsPath, { data: previous ?? setting })
+      if (unassignedId) await admin.request.delete(`/api/admin/users/${unassignedId}`)
+      await Promise.all([admin.close(), master.close(), colleague.close(), unassigned.close()])
     }
   })
 
@@ -285,14 +374,14 @@ test.describe("Замечания цеха · пилот", () => {
 
   test("исходные КД и модель сохраняются отдельно от файлов результата", async ({ browser }) => {
     test.skip(process.env.SHOP_REMARKS_S3_E2E !== "true", "Для загрузки укажите отдельный тестовый бакет S3")
-    const [master, coordinator, executor, alternate] = await Promise.all([
-      signIn(browser, "master"), signIn(browser, "coordinator"), signIn(browser, "technologist"), signIn(browser, "alternate"),
+    const [master, coordinator, executor, outsider] = await Promise.all([
+      signIn(browser, "master"), signIn(browser, "coordinator"), signIn(browser, "technologist"), signIn(browser, "employee"),
     ])
     try {
       const input = createPayload("Выпустить обновлённые КД и модель")
       const sourceDrawing = { name: "source.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") }
       const sourceModel = { name: "source.step", mimeType: "application/octet-stream", buffer: Buffer.from("ISO-10303-21;\nEND-ISO-10303-21;\n") }
-      expect((await executor.request.post(`${path}/registration-files/presign`, { data: {
+      expect((await outsider.request.post(`${path}/registration-files/presign`, { data: {
         kind: "drawing", fileName: sourceDrawing.name, sizeBytes: sourceDrawing.buffer.byteLength, requestId: input.requestId,
       } })).status()).toBe(403)
 
@@ -325,7 +414,7 @@ test.describe("Замечания цеха · пилот", () => {
       expect(original.registrationFiles).toHaveLength(2)
       expect(original.resultFiles).toEqual([])
       const sourceDownload = `${remarkPath}/files/${original.registrationFiles[0].id}/download`
-      expect((await executor.request.get(sourceDownload, { maxRedirects: 0 })).status()).toBe(404)
+      expect((await outsider.request.get(sourceDownload, { maxRedirects: 0 })).status()).toBe(403)
       const authorizedDownload = await coordinator.request.get(sourceDownload)
       expect(await authorizedDownload.body()).toEqual(sourceDrawing.buffer)
       const [assigneeId] = testConfig().technologistIds
@@ -378,14 +467,14 @@ test.describe("Замечания цеха · пилот", () => {
       for (const [file, source] of [[saved.resultFiles[0], drawing], [saved.resultFiles[1], model]]) {
         expect(file).not.toHaveProperty("objectKey")
         const downloadPath = `${remarkPath}/result-files/${file.id}/download`
-        expect((await alternate.request.get(downloadPath, { maxRedirects: 0 })).status()).toBe(404)
+        expect((await outsider.request.get(downloadPath, { maxRedirects: 0 })).status()).toBe(403)
         const download = await coordinator.request.get(downloadPath)
         expect(download.ok()).toBe(true)
         expect(await download.body()).toEqual(source.buffer)
         expect(download.headers()["content-disposition"]).toContain("attachment")
       }
     } finally {
-      await Promise.all([master.close(), coordinator.close(), executor.close(), alternate.close()])
+      await Promise.all([master.close(), coordinator.close(), executor.close(), outsider.close()])
     }
   })
 
@@ -402,7 +491,7 @@ test.describe("Замечания цеха · пилот", () => {
       await expect(outsiderPage.getByRole("link", { name: /^Замечания цеха/ })).toHaveCount(0)
 
       const input = createPayload("Проверить повторную регистрацию")
-      expect((await technologist.request.post(path, { data: input })).status()).toBe(403)
+      expect((await outsider.request.post(path, { data: input })).status()).toBe(403)
       const duplicate = await Promise.all([master.request.post(path, { data: input }), master.request.post(path, { data: input })])
       expect(duplicate.map((response) => response.status()).sort()).toEqual([200, 201])
       const [created, retried] = await Promise.all(duplicate.map(async (response) => (await response.json()).item))
@@ -413,7 +502,7 @@ test.describe("Замечания цеха · пилот", () => {
       const list = await (await master.request.get(path, { params: { q: input.article } })).json()
       expect(list.items).toHaveLength(1)
       expect(list.items[0]).not.toHaveProperty("reporter")
-      expect((await technologist.request.get(`${path}/${id}`)).status()).toBe(404)
+      expect((await technologist.request.get(`${path}/${id}`)).status()).toBe(200)
 
       const [first, second] = testConfig().technologistIds
       const patch = (data: object) => coordinator.request.patch(`${path}/${id}`, { data })
@@ -424,8 +513,8 @@ test.describe("Замечания цеха · пилот", () => {
       )))
       expect(race.map((response) => response.status()).sort()).toEqual([200, 409])
       expect((await patch({ action: "assign", version: 4, assigneeId: second, plannedDate: date() })).status()).toBe(200)
-      expect((await technologist.request.get(`${path}/${id}`)).status()).toBe(404)
-      expect((await technologist.request.patch(`${path}/${id}`, { data: { action: "start", version: 5 } })).status()).toBe(404)
+      expect((await technologist.request.get(`${path}/${id}`)).status()).toBe(200)
+      expect((await technologist.request.patch(`${path}/${id}`, { data: { action: "start", version: 5 } })).status()).toBe(403)
       expect((await detail(alternate.request, id)).status).toBe("assigned")
       expect((await patch({ action: "reject", version: 5, reason: " " })).status()).toBe(400)
       expect((await patch({ action: "reject", version: 5, reason: "Дублирующая запись" })).status()).toBe(200)

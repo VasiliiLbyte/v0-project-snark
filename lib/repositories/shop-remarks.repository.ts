@@ -7,7 +7,6 @@ import { auditLogs, shopRemarkEvents, shopRemarkResultFiles, shopRemarks, users 
 import { insertNotification, publishNotification, type NotificationType } from "@/lib/repositories/notifications.repository"
 import { listShopRemarkTechnologists, shopRemarkPersonName, type ShopRemarkActor } from "@/lib/shop-remarks/access"
 import { shopRemarkChange } from "@/lib/shop-remarks/changes"
-import { workspaceToolIsAllowed } from "@/lib/workspace/permissions"
 import { discardShopRemarkFileObjects, prepareShopRemarkFiles, type PreparedShopRemarkFile } from "@/lib/shop-remarks/file-storage"
 import {
   assertShopRemarkReceiptTime,
@@ -212,7 +211,7 @@ async function recordChange(
   if (!recipientIds.length) return []
 
   const recipients = await tx.select({ id: users.id }).from(users)
-    .where(and(inArray(users.id, recipientIds), eq(users.isActive, true), workspaceToolIsAllowed("shop-remarks")))
+    .where(and(inArray(users.id, recipientIds), actor.eligibleUsers))
     .for("key share")
   const [type, title] = notification
   return Promise.all(recipients.map(({ id }) => insertNotification({
@@ -294,9 +293,9 @@ export async function updateShopRemark(actor: ShopRemarkActor, id: string, input
     assertShopRemarkAction(actor, current, input.action, input.version)
 
     let assigneeName: string | undefined
-    if (input.action === "assign" && actor.technologistIds.includes(input.assigneeId)) {
+    if (input.action === "assign") {
       const [assignee] = await tx.select({ firstName: users.firstName, lastName: users.lastName }).from(users)
-        .where(and(eq(users.id, input.assigneeId), eq(users.isActive, true), workspaceToolIsAllowed("shop-remarks"))).for("share")
+        .where(and(eq(users.id, input.assigneeId), actor.eligibleUsers)).for("share")
       if (assignee) assigneeName = shopRemarkPersonName(assignee.firstName, assignee.lastName)
     }
 

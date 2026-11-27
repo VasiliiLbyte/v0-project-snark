@@ -211,6 +211,13 @@
       "when": 1795785770354,
       "tag": "0029_workspace_tool_role_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795787584838,
+      "tag": "0030_workspace_tool_departments",
+      "breakpoints": true
     }
   ]
 }

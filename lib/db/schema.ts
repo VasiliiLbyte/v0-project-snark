@@ -16,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
+import { WORKSPACE_TOOL_DEPARTMENT_SCOPES } from "@/lib/workspace/tools"
 import { feedbackFileKinds, feedbackKinds, feedbackStatuses, type FeedbackImageType } from "@/types/feedback"
 import {
   SHOP_REMARK_CATEGORIES,
@@ -27,11 +28,14 @@ import {
 } from "@/types/shop-remarks"
 
 export const userRoleEnum = pgEnum("user_role", ["admin", "department_head"])
+export const workspaceToolDepartmentScopeEnum = pgEnum("workspace_tool_department_scope", WORKSPACE_TOOL_DEPARTMENT_SCOPES)
 
 export const workspaceToolRoleSettings = pgTable("workspace_tool_role_settings", {
   toolId: text("tool_id").notNull(),
   role: userRoleEnum("role").notNull(),
   enabled: boolean("enabled").notNull(),
+  departmentScope: workspaceToolDepartmentScopeEnum("department_scope").notNull().default("pilot"),
+  departmentIds: uuid("department_ids").array().notNull().default(sql`'{}'`),
 }, (table) => [primaryKey({ columns: [table.toolId, table.role] })])
 
 export const departments = pgTable(

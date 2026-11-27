@@ -40,7 +40,7 @@ export function shopRemarkChange(
     }
     case "assign": {
       const { assigneeId, plannedDate, decision, reason } = input
-      if (!assigneeName) throw new ShopRemarkError("Выберите действующего исполнителя пилота", 400, "assigneeId")
+      if (!assigneeName) throw new ShopRemarkError("Выберите исполнителя с доступом к замечаниям цеха", 400, "assigneeId")
       if (assigneeId === remark.assigneeId) throw new ShopRemarkError("Выберите другого исполнителя", 400, "assigneeId")
       checkPlannedDate(plannedDate, remark.receivedDate)
       if (remark.plannedDate && remark.plannedDate !== plannedDate && !reason) {
