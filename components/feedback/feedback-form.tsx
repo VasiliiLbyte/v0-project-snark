@@ -16,7 +16,7 @@ import {
   type FeedbackFileKind, type FeedbackKind,
 } from "@/types/feedback"
 
-export function FeedbackForm({ onClose }: { onClose: () => void }) {
+export function FeedbackForm({ onClose, onCloseAutoFocus }: { onClose: () => void; onCloseAutoFocus: (event: Event) => void }) {
   const [kind, setKind] = useState<FeedbackKind>("bug")
   const [description, setDescription] = useState("")
   const [source, setSource] = useState<HTMLCanvasElement | null>(null)
@@ -95,8 +95,8 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <DialogContent className="max-h-[90dvh] max-w-[calc(100%-1rem)] overflow-auto p-4 sm:max-w-2xl sm:p-6"
-      closeLabel="Закрыть форму">
+    <DialogContent className="z-[80] max-h-[90dvh] max-w-[calc(100%-1rem)] overflow-auto p-4 sm:max-w-2xl sm:p-6"
+      overlayClassName="z-[80]" closeLabel="Закрыть форму" showQuickTools={false} onCloseAutoFocus={onCloseAutoFocus}>
       <DialogTitle>Замечания и предложения</DialogTitle>
       <DialogDescription>Расскажите, что произошло или что можно улучшить в портале.</DialogDescription>
       {saved ? (

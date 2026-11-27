@@ -4,6 +4,7 @@ import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { XIcon } from 'lucide-react'
 
+import { QuickToolsSlot } from '@/components/quick-tools/quick-tools-slot'
 import { cn } from '@/lib/utils'
 
 function Dialog({
@@ -48,17 +49,21 @@ function DialogOverlay({
 
 function DialogContent({
   className,
+  overlayClassName,
   children,
   showCloseButton = true,
+  showQuickTools = true,
   closeLabel = 'Close',
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  showQuickTools?: boolean
+  overlayClassName?: string
   closeLabel?: string
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay />
+      <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
@@ -77,6 +82,7 @@ function DialogContent({
             <span className="sr-only">{closeLabel}</span>
           </DialogPrimitive.Close>
         )}
+        {showQuickTools && <QuickToolsSlot dialog />}
       </DialogPrimitive.Content>
     </DialogPortal>
   )

@@ -4,6 +4,7 @@ import * as React from 'react'
 import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { XIcon } from 'lucide-react'
 
+import { QuickToolsSlot } from '@/components/quick-tools/quick-tools-slot'
 import { cn } from '@/lib/utils'
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -78,6 +79,7 @@ function SheetContent({
           <XIcon className="size-4" />
           <span className="sr-only">{closeLabel}</span>
         </SheetPrimitive.Close>
+        <QuickToolsSlot dialog />
       </SheetPrimitive.Content>
     </SheetPortal>
   )

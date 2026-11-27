@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/sheet'
 import { EmployeeAvatar } from '@/components/employees/employee-avatar'
 import { AvatarUploadField } from '@/components/profile/avatar-upload-field'
+import { QuickToolsPreference } from '@/components/profile/quick-tools-preference'
 import { cn } from '@/lib/utils'
 import { useProfile } from '@/hooks/use-profile'
 import type { CurrentUserResponse, ProfileData } from '@/types/portal'
@@ -201,6 +202,7 @@ export function Profile({ data }: { data: ProfileData }) {
             </Button>
             <Button asChild variant="outline"><Link href="/profile/feedback">Мои обращения</Link></Button>
           </div>
+          <QuickToolsPreference />
         </Card>
       )}
 
