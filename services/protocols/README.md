@@ -37,56 +37,41 @@
 
 ## Быстрый старт (локально)
 
-### Подключение коллеги к проекту (Windows, 10 минут)
-
-1. Установить инструменты:
-   - Python 3.12
-   - Docker Desktop
-   - Git
-2. Клонировать репозиторий:
-   - `git clone <repo-url>`
-   - `cd hr`
-3. Выполнить bootstrap-скрипт:
-   - `powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1`
-4. Открыть `.env` и заполнить обязательные ключи:
-   - `TELEGRAM_BOT_TOKEN`
-   - `ENCRYPTION_KEY`
-   - `HF_TOKEN`
-   - при необходимости ключи LLM/STT провайдеров
-5. Запустить сервисы в отдельных терминалах:
-   - API: `uvicorn src.main:app --reload --host 0.0.0.0 --port 8000`
-   - Worker: `celery -A src.core.celery_app.app.celery_app worker -l info --pool=solo`
-   - Bot: `python -m src.bots.telegram.bot`
-
-Если Docker уже запущен и инфраструктура поднята, можно использовать:
-`powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -SkipDocker`
+Команды для Ubuntu выполняются из каталога `services/protocols`.
 
 ### 1) Требования
 
 - Python **3.12**
-- PostgreSQL
-- Redis
+- PostgreSQL и Redis. Для разработки их поднимет `docker compose up -d` из этого каталога.
 
 ### 2) Установка зависимостей
 
 Рекомендуется venv.
 
 ```bash
-python -m venv .venv
-.\.venv\Scripts\activate
+python3.12 -m venv .venv
+source .venv/bin/activate
 pip install -U pip
 pip install -e .
 ```
 
 ### 3) Настройка окружения
 
-1. Скопируйте `.env.example` → `.env`
+1. Скопируйте `.env.example` в `.env.local`
 2. Заполните минимум:
    - `DATABASE_URL`
    - `REDIS_URL`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`
    - `TELEGRAM_BOT_TOKEN`
    - `ENCRYPTION_KEY` (Fernet key)
    - `HF_TOKEN` (для pyannote)
+
+Загрузите окружение в каждом терминале, где запускаете Alembic, API, Celery или бота.
+
+```bash
+set -a
+source ./.env.local
+set +a
+```
 
 Сгенерировать Fernet key можно так:
 
@@ -119,21 +104,9 @@ alembic current
 celery -A src.core.celery_app.app.celery_app worker -l info
 ```
 
-На **Windows** в `src/core/celery_app/app.py` по умолчанию выставлен пул **`solo`** (prefork/billiard часто даёт `PermissionError` на семафорах). При необходимости можно явно указать: `celery ... worker -l info --pool=solo`.
+Для периодических задач можно отдельно запустить Celery Beat.
 
-Опционально для периодических задач (напоминания/светофоры) нужно настроить Celery Beat.
-
-### 6) Запуск инфраструктуры (Docker)
-
-```bash
-docker compose up -d
-```
-
-Это поднимет:
-- PostgreSQL на `localhost:5432`
-- Redis на `localhost:6379`
-
-### 7) Запуск API и Telegram-бота
+### 6) Запуск API и Telegram-бота
 
 API (FastAPI):
 
@@ -150,7 +123,7 @@ Telegram-бот (Aiogram):
 python -m src.bots.telegram.bot
 ```
 
-### 8) Local Telegram Bot API Server (для файлов >20 МБ)
+### 7) Local Telegram Bot API Server (для файлов >20 МБ)
 
 Стандартный Telegram Bot API ограничивает скачивание файлов **20 МБ**.
 Для загрузки файлов до **2 ГБ** нужен локальный Bot API Server:
