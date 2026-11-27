@@ -65,7 +65,7 @@ async function readWorkbookFromRequest(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const payload = await readWorkbookFromRequest(request)
     if ("error" in payload && payload.error) {
       return payload.error

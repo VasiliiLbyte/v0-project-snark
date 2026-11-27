@@ -8,7 +8,7 @@ alwaysApply: true
 ## 👤 Модели данных (обязательные поля)
 ```ts
 // types/auth.d.ts
-export type UserRole = 'admin' | 'hr_manager' | 'employee'
+export type UserRole = 'admin' | 'department_head'
 export interface UserSession {
   userId: string
   email: string
@@ -48,6 +48,7 @@ export interface Document {
 
 ## Аутентификация и сессии
 - Пароли: bcryptjs, saltRounds >= 12. Никогда не хранить в открытом виде.
+- При создании учётной записи администратор один раз получает логин и сгенерированный временный пароль. При первом входе пользователь меняет временный пароль до выдачи обычной сессии.
 - Токены: JWT (access 15м, refresh 7д). Refresh-токен только в httpOnly; Secure; SameSite=Strict cookie.
 - Выход: очистка cookie на сервере + инвалидация refresh-токена в БД.
 - Сессия восстанавливается по refresh-токену автоматически. При истечении — редирект на /login.

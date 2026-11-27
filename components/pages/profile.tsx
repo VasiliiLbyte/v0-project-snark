@@ -19,16 +19,14 @@ import { EmployeeAvatar } from '@/components/employees/employee-avatar'
 import { AvatarUploadField } from '@/components/profile/avatar-upload-field'
 import { cn } from '@/lib/utils'
 import { useProfile } from '@/hooks/use-profile'
-import { VacationTab } from '@/components/profile/vacation-tab'
 import type { CurrentUserResponse, ProfileData } from '@/types/portal'
 
-type ProfileTabId = 'my_profile' | 'my_department' | 'documents' | 'vacation'
+type ProfileTabId = 'my_profile' | 'my_department' | 'documents'
 
 const tabs: Array<{ id: ProfileTabId; label: string }> = [
   { id: 'my_profile', label: 'Мой профиль' },
   { id: 'my_department', label: 'Моё подразделение' },
   { id: 'documents', label: 'Документы' },
-  { id: 'vacation', label: 'Отпуск' },
 ]
 
 export function Profile({ data }: { data: ProfileData }) {
@@ -276,12 +274,6 @@ export function Profile({ data }: { data: ProfileData }) {
             </div>
           )}
         </Card>
-      )}
-
-      {activeTab === 'vacation' && (
-        <VacationTab
-          presenceLabel={statusButtons.find((item) => item.value === status)?.label ?? 'В офисе'}
-        />
       )}
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>

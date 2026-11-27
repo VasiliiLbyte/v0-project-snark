@@ -1,24 +1,25 @@
 import { test, expect } from "@playwright/test"
-import { ROLES, apiWithoutAuth, storageStateFor, type Role } from "./helpers/auth"
+import { TEST_ACCOUNTS, apiWithoutAuth, storageStateFor, type TestAccount } from "./helpers/auth"
 
-const ROLE_LOCALE: Record<Role, string> = {
+const ROLE_LOCALE: Record<TestAccount, string> = {
   admin: "администратор",
-  hr_manager: "HR-менеджер",
-  employee: "сотрудник",
+  second_department_head: "второй руководитель отдела",
+  department_head: "руководитель отдела",
 }
 
 /**
  * Базовые модули Фазы 2: dashboard / tasks / chat / profile.
- * Доступны всем трём ролям; негатив — отсутствие сессии (401 API, /login на страницах).
+ * Доступны обеим ролям; негатив — отсутствие сессии (401 API, /login на страницах).
  */
-for (const role of ROLES) {
+for (const role of TEST_ACCOUNTS) {
   test.describe(`Базовые модули (позитив) — ${ROLE_LOCALE[role]}`, () => {
     test.use({ storageState: storageStateFor(role) })
 
     test("dashboard: /dashboard → 200, h1 виден", async ({ page }) => {
       const response = await page.goto("/dashboard")
       expect(response?.status()).toBe(200)
-      await expect(page.locator("h1")).toBeVisible()
+      await expect(page.getByRole("heading", { name: "Главная", exact: true })).toBeVisible()
+      await expect(page.getByText(/^Версия портала \d+\.\d+\.\d+$/)).toBeVisible()
     })
 
     test("tasks: /tasks → 200, заголовок «Задачи»", async ({ page }) => {

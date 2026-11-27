@@ -4,9 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 
 /**
- * A-6: страница 403. Рендерится middleware через NextResponse.rewrite()
- * (статус 403 сохраняется), а также доступна напрямую по /forbidden.
- * Стиль — как остальные страницы портала (shadcn, фирменная палитра).
+ * A-6: страница запрета доступа. Middleware перенаправляет рендер сюда через rewrite.
  */
 export default function ForbiddenPage() {
   return (

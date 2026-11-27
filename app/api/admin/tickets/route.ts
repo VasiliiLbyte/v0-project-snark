@@ -9,7 +9,7 @@ import {
 
 export async function GET(request: NextRequest) {
   try {
-    requireRole(request, ["admin"])
+    await requireRole(request, ["admin"])
     const params = Object.fromEntries(request.nextUrl.searchParams.entries())
     const parsed = ticketsListQuerySchema.safeParse(params)
     if (!parsed.success) {

@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { requireRole, type AuthError } from "@/lib/auth/request-auth"
+import { hashPassword } from "@/lib/auth/password"
 import { writeAuditLog } from "@/lib/audit/log"
+import { isMockAuth } from "@/lib/config/mode"
 import { PortalUserMutationError } from "@/lib/repositories/portal-repository.drizzle"
 import { getPortalRepositoryServer } from "@/lib/repositories/portal-repository.server"
+import { setMockPortalPassword } from "@/lib/repositories/portal-repository.mock"
 import {
   adminPortalUserCredentialsSchema,
   adminPortalUserSingleResponseSchema,
@@ -30,7 +33,7 @@ function isMutationError(error: unknown): error is MutationErrorLike {
 
 export async function PUT(request: NextRequest, context: RouteContext) {
   try {
-    const auth = requireRole(request, ["admin"])
+    const auth = await requireRole(request, ["admin"])
     const { id } = await context.params
     const parsedId = idSchema.safeParse(id)
     if (!parsedId.success) {
@@ -66,6 +69,9 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         parsedId.data,
         payloadForRepo
       )
+      if (isMockAuth() && payloadForRepo.password) {
+        setMockPortalPassword(item.id, await hashPassword(payloadForRepo.password), true)
+      }
       const response = adminPortalUserSingleResponseSchema.parse({ item })
       await writeAuditLog({
         userId: auth.userId,

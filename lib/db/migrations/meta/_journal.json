@@ -197,6 +197,13 @@
       "when": 1795728957234,
       "tag": "0027_portal_feedback",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795776321616,
+      "tag": "0028_portal_roles_and_first_login",
+      "breakpoints": true
     }
   ]
 }

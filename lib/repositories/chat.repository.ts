@@ -104,7 +104,7 @@ async function publishReadEvent(channelId: string, userId: string, lastReadAt: D
 }
 
 function canBypassEditWindow(role?: UserRole): boolean {
-  return role === "admin" || role === "hr_manager"
+  return role === "admin"
 }
 
 async function listChannelMemberIds(channelId: string): Promise<string[]> {

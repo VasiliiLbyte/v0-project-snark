@@ -26,7 +26,7 @@ function isMutationError(error: unknown): error is MutationErrorLike {
 
 export async function DELETE(request: NextRequest, context: RouteContext) {
   try {
-    const auth = requireRole(request, ["admin"])
+    const auth = await requireRole(request, ["admin"])
     const { id } = await context.params
     const parsedId = idSchema.safeParse(id)
     if (!parsedId.success) {

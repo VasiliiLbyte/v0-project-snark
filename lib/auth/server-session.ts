@@ -1,10 +1,13 @@
 import "server-only"
 import { cache } from "react"
 import { headers } from "next/headers"
+import { redirect } from "next/navigation"
 import { eq } from "drizzle-orm"
+import { hasAdminAccess } from "@/lib/auth/admin-access"
 import { isMockDb } from "@/lib/config/mode"
 import { db } from "@/lib/db/client"
 import { users } from "@/lib/db/schema"
+import { USER_ROLES } from "@/lib/auth/roles"
 import type { UserRole } from "@/types/auth"
 
 export interface ServerSession {
@@ -13,7 +16,7 @@ export interface ServerSession {
 }
 
 function isValidRole(value: string): value is UserRole {
-  return value === "admin" || value === "hr_manager" || value === "employee"
+  return USER_ROLES.some((role) => role === value)
 }
 
 export async function getServerSession(): Promise<ServerSession | null> {
@@ -23,6 +26,13 @@ export async function getServerSession(): Promise<ServerSession | null> {
   if (!userId || !role || !isValidRole(role)) return null
   return { userId, role }
 }
+
+export const requireAdminSession = cache(async (): Promise<ServerSession> => {
+  const session = await getServerSession()
+  if (!session) redirect("/login")
+  if (session.role !== "admin" || !(await hasAdminAccess(session.userId))) redirect("/forbidden")
+  return session
+})
 
 /**
  * A-5: серверное разрешение departmentId по userId (БД), с дедупликацией

@@ -9,7 +9,7 @@ import {
 
 export async function POST(request: NextRequest) {
   try {
-    requireRole(request, ["admin", "hr_manager"])
+    await requireRole(request, ["admin"])
     const body = await request.json()
     const parsed = newsCoverUploadSchema.safeParse(body)
     if (!parsed.success) {

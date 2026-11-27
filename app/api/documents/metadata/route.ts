@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { requireRole, type AuthError } from "@/lib/auth/request-auth"
+import { requireAuth, type AuthError } from "@/lib/auth/request-auth"
 import { writeAuditLog } from "@/lib/audit/log"
 import { getPortalRepositoryServer } from "@/lib/repositories/portal-repository.server"
 import { getFileStorage } from "@/lib/storage"
@@ -11,7 +11,7 @@ import {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = requireAuth(request)
     const body = await request.json()
     const parsed = documentMetadataCreateSchema.safeParse(body)
 

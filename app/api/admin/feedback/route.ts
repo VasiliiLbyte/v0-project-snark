@@ -6,7 +6,7 @@ import { feedbackQuerySchema } from "@/lib/validators/feedback"
 
 export async function GET(request: NextRequest) {
   try {
-    const { userId } = requireRole(request, ["admin"])
+    const { userId } = await requireRole(request, ["admin"])
     const query = feedbackQuerySchema.parse(Object.fromEntries(request.nextUrl.searchParams))
     return feedbackJson(await listFeedback({ userId, scope: "admin" }, query))
   } catch (error) {

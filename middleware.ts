@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { jwtVerify } from "jose"
-import type { Session, UserRole } from "@/types/auth"
+import type { Session } from "@/types/auth"
+import { accessTokenRole } from "@/lib/auth/roles"
 import {
   ACCESS_TOKEN_COOKIE,
   ACCESS_TOKEN_TTL_SECONDS,
@@ -9,7 +10,7 @@ import {
   validateCookieConfig,
 } from "@/lib/auth/tokens"
 
-const PUBLIC_PATHS = ["/", "/login", "/forbidden"]
+const PUBLIC_PATHS = ["/", "/login", "/change-password", "/forbidden"]
 
 function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true
@@ -35,11 +36,7 @@ function extractAccessToken(request: NextRequest): string | null {
 }
 
 function isAdminRoute(pathname: string): boolean {
-  return pathname.startsWith("/admin")
-}
-
-function isPrivilegedRole(role: UserRole): boolean {
-  return role === "admin" || role === "hr_manager"
+  return pathname === "/admin" || pathname.startsWith("/admin/")
 }
 
 function redirectToLogin(request: NextRequest): NextResponse {
@@ -48,9 +45,7 @@ function redirectToLogin(request: NextRequest): NextResponse {
 }
 
 function forbiddenResponse(request: NextRequest): NextResponse {
-  // A-6: вместо сырого JSON — красивый 403 через rewrite на /forbidden.
-  // Статус 403 сохраняется (клиент/поисковики видят настоящий 403),
-  // а пользователь получает страницу портала в (main)-лейауте.
+  // A-6: закрываем административную страницу и показываем /forbidden в лейауте портала.
   return NextResponse.rewrite(new URL("/forbidden", request.url), { status: 403 })
 }
 
@@ -94,7 +89,6 @@ async function tryRefresh(request: NextRequest): Promise<{
 
   const responseBody = (await refreshResponse.json()) as {
     accessToken?: string
-    user?: { role?: UserRole }
   }
 
   if (!responseBody.accessToken) {
@@ -155,7 +149,7 @@ export async function middleware(request: NextRequest) {
     return redirectToLogin(request)
   }
 
-  if (isAdminRoute(pathname) && !isPrivilegedRole(payload.role)) {
+  if (isAdminRoute(pathname) && payload.role !== "admin") {
     return forbiddenResponse(request)
   }
 
@@ -180,12 +174,13 @@ async function verifyAccessTokenEdge(token: string): Promise<AccessTokenPayload 
 
     if (typeof payload.userId !== "string") return null
     if (typeof payload.email !== "string") return null
-    if (typeof payload.role !== "string") return null
+    const role = accessTokenRole(payload.role)
+    if (!role) return null
 
     return {
       userId: payload.userId,
       email: payload.email,
-      role: payload.role as UserRole,
+      role,
       iat: payload.iat,
       exp: payload.exp,
     }

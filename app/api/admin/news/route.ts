@@ -11,7 +11,7 @@ import {
 
 export async function GET(request: NextRequest) {
   try {
-    requireRole(request, ["admin", "hr_manager"])
+    await requireRole(request, ["admin"])
     const params = Object.fromEntries(request.nextUrl.searchParams.entries())
     const parsed = newsListQuerySchema.safeParse(params)
     if (!parsed.success) {
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const body = await request.json()
     const parsed = newsEditorSchema.safeParse(body)
     if (!parsed.success) {

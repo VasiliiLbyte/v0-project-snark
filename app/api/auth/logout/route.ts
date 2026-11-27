@@ -2,11 +2,12 @@ import { NextResponse } from "next/server"
 import { isMockAuth } from "@/lib/config/mode"
 import { mockRevokeSession } from "@/lib/auth/mock-session"
 import { revokeSession } from "@/lib/auth/session"
-import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/auth/tokens"
+import { clearPasswordSetupCookie, clearSessionCookies } from "@/lib/auth/auth-response"
+import { REFRESH_TOKEN_COOKIE } from "@/lib/auth/tokens"
 
 function clearAuthCookies(response: NextResponse) {
-  response.cookies.set(REFRESH_TOKEN_COOKIE, "", { path: "/", maxAge: 0 })
-  response.cookies.set(ACCESS_TOKEN_COOKIE, "", { path: "/", maxAge: 0 })
+  clearSessionCookies(response)
+  clearPasswordSetupCookie(response)
 }
 
 export async function POST(request: Request) {

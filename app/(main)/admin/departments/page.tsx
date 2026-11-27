@@ -1,6 +1,5 @@
-import { redirect } from "next/navigation"
 import { AdminDepartmentsTable } from "@/components/admin/admin-departments-table"
-import { getServerSession } from "@/lib/auth/server-session"
+import { requireAdminSession } from "@/lib/auth/server-session"
 import { loadAdminDepartments } from "@/lib/portal-data/loaders"
 import { getPortalRepositoryServer } from "@/lib/repositories/portal-repository.server"
 
@@ -11,13 +10,7 @@ export const metadata = {
 }
 
 export default async function AdminDepartmentsPage() {
-  const session = await getServerSession()
-  if (!session) {
-    redirect("/login")
-  }
-  if (session.role !== "admin" && session.role !== "hr_manager") {
-    redirect("/admin")
-  }
+  await requireAdminSession()
   const [data, employees] = await Promise.all([
     loadAdminDepartments(),
     getPortalRepositoryServer().listAdminEmployees(),

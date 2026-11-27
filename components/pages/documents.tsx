@@ -44,10 +44,8 @@ export function Documents({ data }: { data: DocumentsData }) {
   const limit = data.limit ?? 20
   const totalPages = Math.max(1, Math.ceil(total / limit))
 
-  // A-8: загрузка документов доступна admin/hr_manager (API /api/documents/metadata
-  // требует requireRole(["admin", "hr_manager"]) — кнопка лишь скрывает UI).
   const { role } = useAuth()
-  const canUpload = role === "admin" || role === "hr_manager"
+  const canUpload = role !== null
 
   const [uploadOpen, setUploadOpen] = useState(false)
   const [title, setTitle] = useState("")

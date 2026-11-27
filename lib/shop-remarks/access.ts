@@ -48,16 +48,20 @@ export async function getShopRemarkActor(userId: string): Promise<ShopRemarkActo
   if (config.masterIds.includes(userId)) roles.push("master")
   if (config.coordinatorIds.includes(userId)) roles.push("coordinator")
   if (config.technologistIds.includes(userId)) roles.push("technologist")
-  if (roles.length === 0) return null
-
   const [row] = await db.select({
     firstName: users.firstName,
     lastName: users.lastName,
+    role: users.role,
+    userDepartmentId: users.departmentId,
     departmentName: departments.name,
   }).from(users)
     .innerJoin(departments, and(eq(departments.id, config.departmentId), eq(departments.isArchived, false)))
     .where(and(eq(users.id, userId), eq(users.isActive, true)))
   if (!row) return null
+
+  const departmentHead = row.role === "department_head" && row.userDepartmentId === config.departmentId
+  if (roles.length === 0 && departmentHead) roles.push("master", "coordinator", "technologist")
+  if (roles.length === 0) return null
 
   return {
     id: userId,
@@ -66,7 +70,9 @@ export async function getShopRemarkActor(userId: string): Promise<ShopRemarkActo
     departmentId: config.departmentId,
     departmentName: row.departmentName,
     coordinatorIds: config.coordinatorIds,
-    technologistIds: config.technologistIds,
+    technologistIds: departmentHead && roles.includes("technologist")
+      ? [...new Set([...config.technologistIds, userId])]
+      : config.technologistIds,
   }
 }
 

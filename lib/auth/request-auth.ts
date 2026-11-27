@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server"
+import { accessTokenRole } from "@/lib/auth/roles"
 import type { AccessTokenPayload } from "@/lib/auth/tokens"
 import { ACCESS_TOKEN_COOKIE, verifyToken } from "@/lib/auth/tokens"
 import type { UserRole } from "@/types/auth"
@@ -36,9 +37,13 @@ export function requireAuth(request: NextRequest): RequestAuthContext {
 
   try {
     const payload = verifyToken<AccessTokenPayload>(token, "access")
+    const role = accessTokenRole(payload.role)
+    if (!role || typeof payload.userId !== "string" || typeof payload.email !== "string") {
+      throw new Error("Invalid session claims")
+    }
     return {
       userId: payload.userId,
-      role: payload.role,
+      role,
       email: payload.email,
     }
   } catch {
@@ -46,10 +51,16 @@ export function requireAuth(request: NextRequest): RequestAuthContext {
   }
 }
 
-export function requireRole(request: NextRequest, allowedRoles: UserRole[]): RequestAuthContext {
+export async function requireRole(request: NextRequest, allowedRoles: UserRole[]): Promise<RequestAuthContext> {
   const auth = requireAuth(request)
   if (!allowedRoles.includes(auth.role)) {
     throw new AuthError("Недостаточно прав доступа", 403, "FORBIDDEN")
+  }
+  if (auth.role === "admin") {
+    const { hasAdminAccess } = await import("@/lib/auth/admin-access")
+    if (!(await hasAdminAccess(auth.userId))) {
+      throw new AuthError("Недостаточно прав доступа", 403, "FORBIDDEN")
+    }
   }
   return auth
 }

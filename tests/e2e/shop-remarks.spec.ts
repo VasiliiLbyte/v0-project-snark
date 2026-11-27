@@ -19,8 +19,8 @@ function testConfig() {
 async function signIn(browser: Browser, role: "master" | "coordinator" | "technologist" | "alternate" | "outsider" | "employee") {
   const context = await browser.newContext({ baseURL: e2eBaseURL(), locale: "ru-RU", viewport: { width: 1920, height: 1080 } })
   switch (role) {
-    case "master": await loginViaApi(context, credentialsFor("employee")); break
-    case "coordinator": await loginViaApi(context, credentialsFor("hr_manager")); break
+    case "master": await loginViaApi(context, credentialsFor("department_head")); break
+    case "coordinator": await loginViaApi(context, credentialsFor("second_department_head")); break
     case "outsider": await loginViaApi(context, credentialsFor("admin")); break
     default: await loginViaApi(context, {
       email: { technologist: "i.ivanov@snark.ru", alternate: "a.petrova@snark.ru", employee: "m.sidorov@snark.ru" }[role],

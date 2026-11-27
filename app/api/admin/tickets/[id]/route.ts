@@ -17,7 +17,7 @@ const idSchema = z.string().uuid()
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
-    const auth = requireRole(request, ["admin"])
+    const auth = await requireRole(request, ["admin"])
     const { id } = await context.params
     const parsedId = idSchema.safeParse(id)
     if (!parsedId.success) {

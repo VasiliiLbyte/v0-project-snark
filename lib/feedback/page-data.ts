@@ -1,15 +1,14 @@
 import "server-only"
 import { notFound, redirect } from "next/navigation"
-import { getServerSession } from "@/lib/auth/server-session"
+import { getServerSession, requireAdminSession } from "@/lib/auth/server-session"
 import { listFeedback, readFeedback, type FeedbackViewer } from "@/lib/repositories/feedback.repository"
 import { feedbackIdSchema, feedbackQuerySchema } from "@/lib/validators/feedback"
 
 type Params = Record<string, string | string[] | undefined>
 
 async function pageViewer(scope: FeedbackViewer["scope"]): Promise<FeedbackViewer> {
-  const session = await getServerSession()
+  const session = scope === "admin" ? await requireAdminSession() : await getServerSession()
   if (!session) redirect("/login")
-  if (scope === "admin" && session.role !== "admin") redirect("/forbidden")
   return { userId: session.userId, scope }
 }
 

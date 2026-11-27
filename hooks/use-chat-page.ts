@@ -456,7 +456,7 @@ export function useChatPage({
 
   const canEditOrDeleteMessage = (message: ChatMessage) => {
     if (message.authorId !== currentUserId) return false
-    if (currentUserRole === "admin" || currentUserRole === "hr_manager") return true
+    if (currentUserRole === "admin") return true
     return Date.now() - new Date(message.createdAt).getTime() <= 15 * 60 * 1000
   }
 

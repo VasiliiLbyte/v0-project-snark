@@ -1,4 +1,6 @@
 import { z } from "zod"
+import { USER_ROLES } from "@/lib/auth/roles"
+import { newPasswordSchema } from "@/lib/validators/auth"
 import type { DepartmentTreeNode } from "@/types/portal"
 
 export const employeesQuerySchema = z.object({
@@ -233,7 +235,7 @@ export const profileDataSchema = z.object({
   lastName: z.string().optional(),
   initials: z.string(),
   roleTitle: z.string(),
-  role: z.enum(["admin", "hr_manager", "employee"]).optional(),
+  role: z.enum(["admin", "department_head"]).optional(),
   department: z.string(),
   departmentId: z.string().nullable().optional(),
   phone: z.string(),
@@ -449,9 +451,7 @@ export const adminEmployeeHideSchema = z.object({
   hidden: z.boolean(),
 })
 
-const portalUserRoleSchema = z.enum(["admin", "hr_manager", "employee"])
-
-const portalUserPasswordSchema = z.string().min(6, "Пароль не короче 6 символов")
+const portalUserRoleSchema = z.enum(USER_ROLES)
 
 export const adminPortalUserItemSchema = z.object({
   id: z.string().uuid(),
@@ -473,9 +473,12 @@ export const adminPortalUserSingleResponseSchema = z.object({
   item: adminPortalUserItemSchema,
 })
 
+export const adminPortalUserCreatedResponseSchema = adminPortalUserSingleResponseSchema.extend({
+  credentials: z.object({ login: z.string().email(), temporaryPassword: z.string() }),
+})
+
 export const adminPortalUserCreateSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
-  password: portalUserPasswordSchema,
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
   role: portalUserRoleSchema,
@@ -489,7 +492,7 @@ export const adminPortalUserRoleUpdateSchema = z.object({
 export const adminPortalUserCredentialsSchema = z
   .object({
     email: z.union([z.literal(""), z.string().trim().toLowerCase().email()]).optional(),
-    password: z.string().optional(),
+    password: z.union([z.literal(""), newPasswordSchema]).optional(),
   })
   .superRefine((val, ctx) => {
     const emailVal = val.email
@@ -500,13 +503,6 @@ export const adminPortalUserCredentialsSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Укажите новый email или пароль",
-      })
-    }
-    if (hasPassword && pwd!.length < 6) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Пароль не короче 6 символов",
-        path: ["password"],
       })
     }
   })

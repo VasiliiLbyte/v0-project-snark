@@ -13,7 +13,7 @@ interface UserSeed {
   password: string
   firstName: string
   lastName: string
-  role: "admin" | "hr_manager" | "employee"
+  role: "admin" | "department_head"
   positionTitle: string
   phone?: string
 }
@@ -43,7 +43,7 @@ function buildSeeds(): UserSeed[] {
       password: requireEnv("DEV_HR_PASSWORD"),
       firstName: "Анна",
       lastName: "Петрова",
-      role: "hr_manager",
+      role: "department_head",
       positionTitle: "HR менеджер",
       phone: "+7 (900) 000-00-01",
     },
@@ -52,7 +52,7 @@ function buildSeeds(): UserSeed[] {
       password: requireEnv("DEV_EMPLOYEE_PASSWORD"),
       firstName: "Иван",
       lastName: "Сидоров",
-      role: "employee",
+      role: "department_head",
       positionTitle: "Специалист",
       phone: "+7 (900) 000-00-02",
     },

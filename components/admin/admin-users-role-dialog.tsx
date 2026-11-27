@@ -12,13 +12,8 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { USER_ROLES, USER_ROLE_LABELS } from "@/lib/auth/roles"
 import type { UserRole } from "@/types/auth"
-
-const ROLES: { value: UserRole; label: string }[] = [
-  { value: "employee", label: "Сотрудник" },
-  { value: "hr_manager", label: "HR-менеджер" },
-  { value: "admin", label: "Администратор" },
-]
 
 export function AdminUsersRoleDialog(props: {
   open: boolean
@@ -78,9 +73,9 @@ export function AdminUsersRoleDialog(props: {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {ROLES.map((r) => (
-                <SelectItem key={r.value} value={r.value}>
-                  {r.label}
+              {USER_ROLES.map((role) => (
+                <SelectItem key={role} value={role}>
+                  {USER_ROLE_LABELS[role]}
                 </SelectItem>
               ))}
             </SelectContent>

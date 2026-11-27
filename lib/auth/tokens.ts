@@ -3,8 +3,10 @@ import type { UserRole } from "@/types/auth"
 
 export const ACCESS_TOKEN_COOKIE = "access_token"
 export const REFRESH_TOKEN_COOKIE = "refresh_token"
+export const PASSWORD_SETUP_COOKIE = "password_setup"
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60
 export const REFRESH_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60
+export const PASSWORD_SETUP_TTL_SECONDS = 15 * 60
 let cookieConfigWarningShown = false
 
 type CookieSameSite = "lax" | "strict"
@@ -102,6 +104,26 @@ export function generateAccessToken(payload: {
 
 export function generateRefreshToken(payload: { userId: string }): string {
   return jwt.sign(payload, getRefreshSecret(), { expiresIn: REFRESH_TOKEN_TTL_SECONDS })
+}
+
+export function generatePasswordSetupToken(userId: string, credential: string): string {
+  return jwt.sign({ userId, credential }, getAccessSecret(), {
+    audience: PASSWORD_SETUP_COOKIE,
+    expiresIn: PASSWORD_SETUP_TTL_SECONDS,
+  })
+}
+
+export function verifyPasswordSetupToken(token: string | undefined) {
+  if (!token) return null
+  try {
+    const payload = jwt.verify(token, getAccessSecret(), { audience: PASSWORD_SETUP_COOKIE })
+    if (typeof payload === "string" || typeof payload.userId !== "string" || typeof payload.credential !== "string") {
+      return null
+    }
+    return { userId: payload.userId, credential: payload.credential }
+  } catch {
+    return null
+  }
 }
 
 export function verifyToken<T extends JwtPayload>(

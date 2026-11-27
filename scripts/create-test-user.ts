@@ -6,7 +6,7 @@ import { Pool } from "pg"
 import { users } from "@/lib/db/schema"
 import type { UserRole } from "@/types/auth"
 
-const ROLE_VALUES: UserRole[] = ["admin", "hr_manager", "employee"]
+const ROLE_VALUES: UserRole[] = ["admin", "department_head"]
 const MIN_SALT_ROUNDS = 12
 
 interface CliArgs {
@@ -41,11 +41,11 @@ function assertArgs(args: CliArgs): asserts args is {
 } {
   if (!args.email || !args.password || !args.role) {
     throw new Error(
-      "Укажите аргументы: --email=... --password=... --role=admin|hr_manager|employee"
+      "Укажите аргументы: --email=... --password=... --role=admin|department_head"
     )
   }
   if (!ROLE_VALUES.includes(args.role as UserRole)) {
-    throw new Error("Роль должна быть одной из: admin, hr_manager, employee")
+    throw new Error("Роль должна быть одной из: admin, department_head")
   }
 }
 

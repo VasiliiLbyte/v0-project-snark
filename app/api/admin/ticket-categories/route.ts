@@ -11,7 +11,7 @@ import {
 
 export async function GET(request: NextRequest) {
   try {
-    requireRole(request, ["admin", "hr_manager"])
+    await requireRole(request, ["admin"])
     const data = await getPortalRepositoryServer().listTicketCategories(false)
     return NextResponse.json(ticketCategoriesResponseSchema.parse(data))
   } catch (error) {
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    requireRole(request, ["admin", "hr_manager"])
+    await requireRole(request, ["admin"])
     const body = await request.json()
     const parsed = ticketCategoryUpsertSchema.safeParse(body)
     if (!parsed.success) {

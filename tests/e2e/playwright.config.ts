@@ -10,7 +10,7 @@ const REPO_ROOT = path.resolve(__dirname, "..", "..")
  * E2E-сетка Фазы 2 (SNARK-портал).
  *
  * - webServer сам поднимает `npx pnpm@9.15.4 dev` (next dev --webpack) из корня.
- * - globalSetup логинит роли admin / hr_manager / employee через /api/auth/login
+ * - globalSetup логинит администратора и две учётки руководителей отделов через /api/auth/login
  *   и сохраняет storageState в tests/e2e/.auth/*.json (см. helpers/auth.ts).
  * - Учётки берутся из .env.local: DEV_ADMIN_PASSWORD / DEV_HR_PASSWORD /
  *   DEV_EMPLOYEE_PASSWORD (создаются скриптами seed:dev-users + db:seed).

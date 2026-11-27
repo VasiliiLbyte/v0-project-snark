@@ -10,7 +10,7 @@ import {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const body = await request.json()
     const parsed = eventCreateSchema.safeParse(body)
     if (!parsed.success) {

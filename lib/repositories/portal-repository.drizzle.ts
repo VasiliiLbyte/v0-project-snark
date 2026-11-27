@@ -95,12 +95,6 @@ function initials(firstName: string, lastName: string): string {
   return formatInitials(lastName, firstName)
 }
 
-function roleToPosition(role: string): string {
-  if (role === "admin") return "Администратор"
-  if (role === "hr_manager") return "HR менеджер"
-  return "Сотрудник"
-}
-
 function parseFullName(fullName: string): { firstName: string; lastName: string; middleName: string | null } {
   const cleaned = fullName.replace(/\s+/g, " ").trim()
   const [lastName = "", firstName = "", ...rest] = cleaned.split(" ")
@@ -400,8 +394,8 @@ function mapAdminPortalUserRow(row: AdminPortalUserRow): AdminPortalUserItem {
   }
 }
 
-async function selectAdminPortalUserById(id: string): Promise<AdminPortalUserItem | null> {
-  const [row] = await db
+async function selectAdminPortalUserById(id: string, database: Pick<typeof db, "select"> = db): Promise<AdminPortalUserItem | null> {
+  const [row] = await database
     .select({
       id: users.id,
       email: users.email,
@@ -842,7 +836,7 @@ export const drizzlePortalRepository: PortalRepository = {
     const page = query?.page ?? 1
     const limit = query?.limit ?? 20
     const offset = (page - 1) * limit
-    const isPrivileged = requester?.role === "admin" || requester?.role === "hr_manager"
+    const isPrivileged = requester?.role === "admin"
     let requesterDepartment = requester?.departmentId ?? null
     if (!requesterDepartment && requester?.userId) {
       const [requesterRow] = await db
@@ -934,9 +928,9 @@ export const drizzlePortalRepository: PortalRepository = {
 
     if (!row) return { item: null }
 
-    // ACL (закрывает A-1 IDOR): admin/hr_manager — любой документ,
+    // ACL (закрывает A-1 IDOR): admin — любой документ,
     // остальные — только public или документы своего отдела (deny by default)
-    const isPrivileged = requester.role === "admin" || requester.role === "hr_manager"
+    const isPrivileged = requester.role === "admin"
     if (!isPrivileged) {
       let requesterDepartment = requester.departmentId ?? null
       if (!requesterDepartment) {
@@ -1306,7 +1300,7 @@ export const drizzlePortalRepository: PortalRepository = {
         firstName: row.firstName,
         lastName: row.lastName,
         middleName: row.middleName ?? null,
-        positionTitle: row.positionTitle ?? roleToPosition("employee"),
+        positionTitle: row.positionTitle ?? "Сотрудник",
         departmentId: row.departmentId,
         departmentName: row.departmentName ?? "Без отдела",
         phone: row.phone,
@@ -1352,7 +1346,7 @@ export const drizzlePortalRepository: PortalRepository = {
         passwordHash,
         firstName: nameParts.firstName,
         lastName: nameParts.lastName,
-        role: "employee",
+        role: "department_head",
         departmentId,
         isActive: payload.status !== "dismissed",
       })
@@ -1491,7 +1485,7 @@ export const drizzlePortalRepository: PortalRepository = {
               passwordHash,
               firstName: nameParts.firstName,
               lastName: nameParts.lastName,
-              role: "employee",
+              role: "department_head",
               departmentId,
               isActive: row.status !== "dismissed",
             })
@@ -2585,7 +2579,7 @@ export const drizzlePortalRepository: PortalRepository = {
               passwordHash: bulkImportPasswordHash,
               firstName: nameParts.firstName,
               lastName: nameParts.lastName,
-              role: "employee",
+              role: "department_head",
               departmentId,
               isActive: true,
             })
@@ -2710,35 +2704,28 @@ export const drizzlePortalRepository: PortalRepository = {
 
     const passwordHash = await hashPassword(payload.password)
     const now = new Date()
-    const [created] = await db
-      .insert(users)
-      .values({
+    return db.transaction(async (tx) => {
+      const [created] = await tx.insert(users).values({
         email,
         passwordHash,
+        mustChangePassword: true,
         firstName: payload.firstName.trim(),
         lastName: payload.lastName.trim(),
         role: payload.role,
         departmentId: payload.departmentId ?? null,
         isActive: true,
         updatedAt: now,
-      })
-      .returning({ id: users.id })
-
-    if (!created) {
-      throw new PortalUserMutationError("Не удалось создать пользователя", "INTERNAL_ERROR", 500)
-    }
-
-    await db.insert(employeeProfiles).values({
-      userId: created.id,
-      presence: "office",
-      updatedAt: now,
+      }).onConflictDoNothing({ target: users.email }).returning({ id: users.id })
+      if (!created) {
+        throw new PortalUserMutationError("Пользователь с таким email уже существует", "CONFLICT", 409)
+      }
+      await tx.insert(employeeProfiles).values({ userId: created.id, presence: "office", updatedAt: now })
+      const item = await selectAdminPortalUserById(created.id, tx)
+      if (!item) {
+        throw new PortalUserMutationError("Не удалось загрузить созданного пользователя", "INTERNAL_ERROR", 500)
+      }
+      return item
     })
-
-    const item = await selectAdminPortalUserById(created.id)
-    if (!item) {
-      throw new PortalUserMutationError("Не удалось загрузить созданного пользователя", "INTERNAL_ERROR", 500)
-    }
-    return item
   },
 
   async updateAdminPortalUserRole(id: string, role: UserRole): Promise<AdminPortalUserItem> {
@@ -2769,6 +2756,7 @@ export const drizzlePortalRepository: PortalRepository = {
     const updates: {
       email?: string
       passwordHash?: string
+      mustChangePassword?: boolean
       updatedAt: Date
     } = { updatedAt: new Date() }
     let shouldRevokeSessions = false
@@ -2791,6 +2779,7 @@ export const drizzlePortalRepository: PortalRepository = {
 
     if (payload.password !== undefined && payload.password.length > 0) {
       updates.passwordHash = await hashPassword(payload.password)
+      updates.mustChangePassword = true
       shouldRevokeSessions = true
     }
 

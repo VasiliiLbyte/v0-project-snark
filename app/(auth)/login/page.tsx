@@ -34,8 +34,8 @@ export default function LoginPage() {
   const onSubmit = form.handleSubmit(async (values) => {
     setSubmitError(null)
     try {
-      await login(values.email, values.password)
-      router.replace("/dashboard")
+      const result = await login(values.email, values.password)
+      router.replace("mustChangePassword" in result ? "/change-password" : "/dashboard")
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Не удалось выполнить вход. Попробуйте позже."
@@ -61,7 +61,7 @@ export default function LoginPage() {
               id="email"
               type="email"
               placeholder="name@snark.ru"
-              autoComplete="email"
+              autoComplete="username"
               aria-label="Email"
               {...form.register("email")}
             />

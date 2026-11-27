@@ -7,11 +7,11 @@
 | Файл | Назначение |
 |---|---|
 | `playwright.config.ts` | baseURL `http://localhost:3000`, проект `chromium`, `webServer` = `npx pnpm@9.15.4 dev`, `globalSetup` = логин всех ролей |
-| `global-setup.ts` | Вход через `POST /api/auth/login` для admin/hr_manager/employee, storageState → `tests/e2e/.auth/*.json` |
+| `global-setup.ts` | Вход через `POST /api/auth/login` для администратора и двух руководителей отделов, storageState → `tests/e2e/.auth/*.json` |
 | `helpers/auth.ts` | `credentialsFor(role)`, `loginViaApi`, `loginViaUi`, `apiAs`, `apiLoggedInAs`, `apiWithoutAuth`, demo-учётки |
-| `acl.admin.spec.ts` | `/admin*`: admin/hr позитив, employee → 403, API-границы (`/api/admin/users` — только admin) |
+| `acl.admin.spec.ts` | `/admin*`: администратор получает доступ, руководитель отдела видит страницу запрета, API-границы (`/api/admin/users` — только admin) |
 | `acl.modules.spec.ts` | dashboard/tasks/chat/profile для всех ролей + негатив без сессии (401 API, `/login`) |
-| `acl.vacations-tickets.spec.ts` | Отпуска (profile-вкладка + API) и заявки (`/support`) + 403 на админских API |
+| `acl.vacations-tickets.spec.ts` | API отпусков и отсутствие вкладки в профиле и заявки (`/support`) + 403 на админских API |
 | `acl.write.spec.ts` | Mutation-ACL: чужие задачи 404, chat 403, assignee DELETE 403 / PATCH+comment OK |
 | `auth.spec.ts` | Сквозные: login UI, неверный пароль, logout, 401 без куки, refresh |
 | `journeys.spec.ts` | Product journeys: задача, чат+SSE, заявка, отпуск (4 сценария) |
@@ -40,19 +40,19 @@ npx playwright install chromium             # ~300 МБ; можно --with-deps 
 ## Подготовка учёток (перед первым прогоном)
 
 1. Заполните пароли в `.env.local` (шаблон — `.env.example`):
-   - `DEV_ADMIN_PASSWORD`, `DEV_HR_PASSWORD`, `DEV_EMPLOYEE_PASSWORD` — dev-учётки (роли admin / hr_manager / employee);
+   - `DEV_ADMIN_PASSWORD`, `DEV_HR_PASSWORD`, `DEV_EMPLOYEE_PASSWORD` — dev-учётки (администратор и два руководителя отдела);
    - `DEMO_PASSWORD` — пароль 10 demo-сотрудников (`pnpm db:seed`).
 2. Поднимите БД и посейте пользователей:
    ```bash
    docker compose up -d db          # или имеющийся Postgres из DATABASE_URL
-   pnpm db:seed                     # demo-сотрудники (роль employee, пароль DEMO_PASSWORD)
+   pnpm db:seed                     # demo-сотрудники (роль department_head, пароль DEMO_PASSWORD)
    pnpm seed:dev-users              # admin@snark.ru / hr@snark.ru / employee@snark.ru
    pnpm seed:activity               # tasks/tickets/vacations для journey и ACL
    ```
 3. Учётки, которые E2E использует автоматически:
    - admin — `DEV_ADMIN_EMAIL` (по умолчанию `admin@snark.ru`)
-   - hr_manager — `DEV_HR_EMAIL` (по умолчанию `hr@snark.ru`)
-   - employee — `DEV_EMPLOYEE_EMAIL` (по умолчанию `employee@snark.ru`)
+   - second_department_head — `DEV_HR_EMAIL` (по умолчанию `hr@snark.ru`)
+   - department_head — `DEV_EMPLOYEE_EMAIL` (по умолчанию `employee@snark.ru`)
 
 ## Запуск
 
@@ -96,16 +96,15 @@ FEEDBACK_E2E=true FEEDBACK_S3_E2E=true pnpm test:e2e:playwright tests/e2e/feedba
 ## Как добавить новую учётку в сетку
 
 - **Роль из существующего набора** — правьте только спецификации: `credentialsFor("role")` уже всё подхватывает.
-- **Новая роль/юзер в БД** — добавьте в `scripts/seed-dev-users.ts` (или создайте через `/api/admin/users`), задайте пароль в `.env.local`, затем зарегистрируйте роль в `helpers/auth.ts` (`ROLES`, `CREDENTIAL_ENV`) и globalSetup подхватит её автоматически.
+- **Новая роль/юзер в БД** — добавьте в `scripts/seed-dev-users.ts` (или создайте через `/api/admin/users`), задайте пароль в `.env.local`, затем добавьте тестовую учётку в `helpers/auth.ts` (`TEST_ACCOUNTS`, `CREDENTIAL_ENV`) и globalSetup подхватит её автоматически.
 - **Demo-сотрудники**: `DEMO_ACCOUNT_EMAILS` в `helpers/auth.ts` синхронизирован с `scripts/seed-demo.ts`; пароль — из `DEMO_PASSWORD`.
 
 ## Известные особенности (проверено по коду 2026-08-25)
 
 - Страницы без сессии: middleware редиректит на `/login`; API — `401` (`requireAuth`).
-- `/admin*` для employee: middleware делает **rewrite на `/forbidden` со status 403** (HTML, heading «Недостаточно прав доступа») — не сырой JSON (A-6).
-- `/admin/tickets` для hr_manager: page-level guard редиректит на `/admin`; API `/api/admin/tickets` — только `admin` (403 для hr/employee).
-- `/admin/vacations` и `/api/admin/vacations` — `admin` + `hr_manager`.
-- Вкладка «Отпуск» — на `/profile` (кастомные кнопки-табы, не radix), остаток дней грузится из `/api/vacations/balance`.
+- `/admin*` для руководителя отдела: middleware делает rewrite на `/forbidden` с заголовком «Недостаточно прав доступа». Административные API отвечают 403.
+- Все страницы и API админ-панели доступны только администратору.
+- В профиле доступен статус «В отпуске». Подача заявки и остаток дней проверяются через API отпусков.
 
 ## Product journeys (`journeys.spec.ts`)
 
@@ -118,10 +117,10 @@ npx pnpm@9.15.4 seed:activity    # baseline tasks/tickets/vacations
 
 | Сценарий | Роль / контекст | Ключевые селекторы |
 |---|---|---|
-| Задача | employee storageState | `#task-title`, «Поставить задачу», «Начать», «Комментарий...» |
-| Чат + SSE | employee (A) + demo `i.ivanov@snark.ru` (B) | `#employee-search`, два browser context, B подключает SSE до DM, fallback `?channel=` |
-| Заявка | employee | `#ticket-subject`, `#ticket-description`, «Отправить заявку» |
-| Отпуск | employee | tab «Отпуск», `#vacation-start` / `#vacation-end`, badge «На согласовании» |
+| Задача | department_head storageState | `#task-title`, «Поставить задачу», «Начать», «Комментарий...» |
+| Чат + SSE | department_head (A) + demo `i.ivanov@snark.ru` (B) | `#employee-search`, два browser context, B подключает SSE до DM, fallback `?channel=` |
+| Заявка | department_head | `#ticket-subject`, `#ticket-description`, «Отправить заявку» |
+| Отпуск | department_head | POST и GET `/api/vacations`, статус `pending` |
 
 Journey-тесты перед каждым сценарием обновляют сессию через `loginViaApi` (обход D-2: устаревший access JWT после длинного ACL-прогона). Для чата peer на стороне demo отображается как **«Сидоров Иван»** (не «Иван Сидоров»).
 
@@ -134,7 +133,7 @@ API-only mutation-матрица (без UI). Fixtures в `beforeAll` через
 | Ресурс | Создание |
 |---|---|
 | `foreignTaskId` | admin `POST /api/tasks` assignee=admin |
-| `ownedTaskId` | admin `POST /api/tasks` assignee=employee |
+| `ownedTaskId` | admin `POST /api/tasks` assignee=department_head |
 | `foreignChannelId` | admin `POST /api/chat/channels` group, `memberIds: []` |
 
 | Поверхность | Чужой ресурс | Код |

@@ -1,5 +1,6 @@
 import crypto from "node:crypto"
 import { findMockAuthUserById } from "@/lib/auth/mock-users"
+import { findMockPortalAccount } from "@/lib/repositories/portal-repository.mock"
 
 interface MockSessionRow {
   id: string
@@ -41,8 +42,9 @@ export async function mockValidateSession(refreshToken: string) {
   const hash = hashRefreshToken(refreshToken)
   for (const session of sessions.values()) {
     if (session.tokenHash !== hash || session.revokedAt || session.expiresAt <= now) continue
-    const user = findMockAuthUserById(session.userId)
-    if (!user || !user.isActive) return null
+    const account = findMockPortalAccount({ id: session.userId })
+    const user = account ?? findMockAuthUserById(session.userId)
+    if (!user || !user.isActive || account?.credentials?.mustChangePassword) return null
     return {
       id: session.id,
       userId: session.userId,

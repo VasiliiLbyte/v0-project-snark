@@ -70,7 +70,7 @@ function defaultProfileData(): ProfileData {
     lastName: "Петров",
     initials: "ПИ",
     roleTitle: "Руководитель проекта",
-    role: "employee",
+    role: "department_head",
     department: "СНАРК | Инжиниринг",
     departmentId: "СНАРК | Инжиниринг",
     phone: "+7 (495) 123-45-67",
@@ -334,7 +334,7 @@ const mockPortalUsers: AdminPortalUserItem[] = [
     email: "i.petrov@snark.ru",
     firstName: "Иван",
     lastName: "Петров",
-    role: "employee",
+    role: "department_head",
     isActive: true,
     departmentName: "СНАРК | Инжиниринг",
     createdAt: "2026-01-15T10:00:00.000Z",
@@ -654,7 +654,7 @@ export const mockPortalRepository: PortalRepository = {
     const docs = await this.getDocumentsData()
     const doc = docs.documents.find((d) => d.id === id)
     if (!doc) return { item: null }
-    const isPrivileged = requester.role === "admin" || requester.role === "hr_manager"
+    const isPrivileged = requester.role === "admin"
     const canAccess =
       isPrivileged || doc.access === "public" || (doc.departmentId !== undefined && doc.departmentId === (requester.departmentId ?? null))
     return { item: canAccess ? doc : null }
@@ -1626,7 +1626,22 @@ export const mockPortalRepository: PortalRepository = {
       throw err
     }
     mockPortalUsers.splice(index, 1)
+    mockPortalPasswords.delete(id)
   },
+}
+
+const mockPortalPasswords = new Map<string, { passwordHash: string; mustChangePassword: boolean }>()
+
+export function setMockPortalPassword(id: string, passwordHash: string, mustChangePassword: boolean) {
+  mockPortalPasswords.set(id, { passwordHash, mustChangePassword })
+}
+
+export function findMockPortalAccount(identifier: { id: string } | { email: string }) {
+  const user = mockPortalUsers.find((item) => "id" in identifier ? item.id === identifier.id : item.email === identifier.email)
+  if (!user) return null
+  const { id, email, firstName, lastName, role, isActive, departmentName } = user
+  const departmentId = mockDepartments.find((department) => department.name === departmentName)?.id ?? null
+  return { id, email, firstName, lastName, role, isActive, departmentId, credentials: mockPortalPasswords.get(id) }
 }
 
 function buildAdminDepartmentItem(dept: MockDepartment): AdminDepartmentItem {

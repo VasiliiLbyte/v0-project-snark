@@ -28,6 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useAuth } from "@/hooks/use-auth"
 import { cn } from "@/lib/utils"
 import type { AdminDepartmentItem, AdminPortalUserItem } from "@/types/portal"
+import { USER_ROLE_LABELS } from "@/lib/auth/roles"
 import type { UserRole } from "@/types/auth"
 
 function formatDate(iso: string): string {
@@ -50,20 +51,13 @@ function roleBadge(role: UserRole) {
   if (role === "admin") {
     return (
       <Badge className="border border-red-200 bg-red-100 text-red-900 hover:bg-red-100 dark:border-red-900 dark:bg-red-950 dark:text-red-100">
-        Администратор
-      </Badge>
-    )
-  }
-  if (role === "hr_manager") {
-    return (
-      <Badge className="border border-blue-200 bg-blue-100 text-blue-900 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100">
-        HR-менеджер
+        {USER_ROLE_LABELS[role]}
       </Badge>
     )
   }
   return (
-    <Badge variant="secondary" className="text-muted-foreground">
-      Сотрудник
+    <Badge className="border border-blue-200 bg-blue-100 text-blue-900 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100">
+      {USER_ROLE_LABELS[role]}
     </Badge>
   )
 }

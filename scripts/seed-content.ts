@@ -160,7 +160,7 @@ async function main() {
     const demoEmail = process.env.DEMO_ACCOUNT_EMAIL ?? "i.ivanov@snark.ru"
     let [demoUser] = await db.select().from(users).where(eq(users.email, demoEmail)).limit(1)
     if (!demoUser) {
-      ;[demoUser] = await db.select().from(users).where(eq(users.role, "employee")).limit(1)
+      ;[demoUser] = await db.select().from(users).where(eq(users.role, "department_head")).limit(1)
     }
     if (!demoUser) throw new Error("Нет пользователей с ролью employee — выполни pnpm db:seed")
     const start = new Date(now.getTime() + 14 * DAY)

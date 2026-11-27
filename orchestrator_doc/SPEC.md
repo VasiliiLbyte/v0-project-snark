@@ -20,7 +20,7 @@
 | Документы | MVP есть | `/documents` |
 | База знаний | MVP есть | `/knowledge`, `/admin/knowledge` |
 | Service Desk | MVP есть | `/support`, `/admin/tickets` |
-| HR (отпуска) | MVP есть | `/profile`, `/admin/vacations` |
+| HR (отпуска) | API и административное согласование | `/api/vacations`, `/admin/vacations` |
 | Задачи | MVP+ | `/tasks`, `/tasks/[id]` |
 | Чат | MVP+ | `/chat`, SSE events |
 | Протоколы совещаний | MVP | `/protocols`, Python service |
@@ -31,9 +31,9 @@
 
 ### Роли
 
-- `admin`, `hr_manager`, `employee` — базовые роли
-- ACL по модулям; `/admin/**` — только admin | hr_manager
-- Security на middleware + дублирование на API
+- `admin` — администратор, `department_head` — руководитель отдела.
+- Рабочие модули доступны руководителю. Права на конкретные записи проверяются сервером. `/admin/**` и административные API доступны администратору.
+- При создании учётной записи администратор получает рабочий email и временный пароль. Пользователь задаёт свой пароль при первом входе, после этого портал выдаёт обычную сессию.
 
 ### Сквозные требования
 

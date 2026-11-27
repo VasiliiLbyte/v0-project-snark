@@ -25,7 +25,7 @@ const NAV_ITEMS: SidebarItem[] = [
     icon: "ShieldCheck",
     description: "Управление доступом",
     href: "/admin",
-    roles: ["admin", "hr_manager"],
+    roles: ["admin"],
   },
 ]
 

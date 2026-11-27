@@ -7,7 +7,7 @@ import { Profile } from "@/components/pages/profile"
 import { mockPortalRepository } from "@/lib/repositories/portal-repository.mock"
 
 // A-8: Documents использует useAuth() для ролевого гейта кнопки «Загрузить документ».
-const authMock = vi.hoisted(() => ({ role: "employee" as string | null }))
+const authMock = vi.hoisted(() => ({ role: "department_head" as string | null }))
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -38,6 +38,7 @@ describe("Home smoke", () => {
     expect(screen.getByRole("heading", { name: "Главная" })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Последние новости" })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Коллеги" })).toBeInTheDocument()
+    expect(screen.getAllByText("В офисе")).toHaveLength(2)
     expect(screen.getByRole("link", { name: "Справочник" })).toHaveAttribute("href", "/contacts")
     expect(screen.getByRole("link", { name: /Замечания цеха 2 активные задачи/ })).toBeInTheDocument()
     expect(screen.queryByText("Штат по отделам")).not.toBeInTheDocument()
@@ -52,7 +53,7 @@ describe("Home smoke", () => {
   })
 
   it("renders documents and profile sections", async () => {
-    authMock.role = "employee"
+    authMock.role = null
     const documentsData = await mockPortalRepository.getDocumentsData()
     render(<Documents data={documentsData} />)
     expect(screen.getByRole("heading", { name: "Документы" })).toBeInTheDocument()
@@ -61,12 +62,13 @@ describe("Home smoke", () => {
     render(<Profile data={profileData} />)
     expect(screen.getByRole("heading", { name: "Петров Иван" })).toBeInTheDocument()
     expect(screen.getByText("Мой профиль")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /^Отпуск$/ })).not.toBeInTheDocument()
   })
 })
 
 describe("Documents upload (A-8)", () => {
-  it("hides upload button for employee", async () => {
-    authMock.role = "employee"
+  it("hides upload button without a session", async () => {
+    authMock.role = null
     const documentsData = await mockPortalRepository.getDocumentsData()
     render(<Documents data={documentsData} />)
     expect(
@@ -81,8 +83,8 @@ describe("Documents upload (A-8)", () => {
     expect(screen.getByRole("button", { name: /Загрузить документ/i })).toBeInTheDocument()
   })
 
-  it("shows upload button for hr_manager", async () => {
-    authMock.role = "hr_manager"
+  it("shows upload button for department_head", async () => {
+    authMock.role = "department_head"
     const documentsData = await mockPortalRepository.getDocumentsData()
     render(<Documents data={documentsData} />)
     expect(screen.getByRole("button", { name: /Загрузить документ/i })).toBeInTheDocument()

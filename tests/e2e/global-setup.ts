@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import { request } from "@playwright/test"
 import {
-  ROLES,
+  TEST_ACCOUNTS,
   credentialsFor,
   e2eBaseURL,
   loadEnv,
@@ -18,7 +18,7 @@ export default async function globalSetup(): Promise<void> {
   loadEnv()
   fs.mkdirSync(STORAGE_STATE_DIR, { recursive: true })
 
-  for (const role of ROLES) {
+  for (const role of TEST_ACCOUNTS) {
     const { email, password } = credentialsFor(role)
     const context = await request.newContext({ baseURL: e2eBaseURL() })
     try {

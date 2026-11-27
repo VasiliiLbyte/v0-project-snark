@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { expect, test, type APIRequestContext, type Browser } from "@playwright/test"
 import sharp from "sharp"
-import { credentialsFor, e2eBaseURL, loginViaApi, type Role } from "./helpers/auth"
+import { credentialsFor, e2eBaseURL, loginViaApi, type TestAccount } from "./helpers/auth"
 
 const api = "/api/feedback"
 const adminApi = "/api/admin/feedback"
 const formName = "Замечания и предложения"
 
-async function signIn(browser: Browser, role: Role) {
+async function signIn(browser: Browser, role: TestAccount) {
   const context = await browser.newContext({ baseURL: e2eBaseURL(), viewport: { width: 1280, height: 800 } })
   await loginViaApi(context, credentialsFor(role))
   return context
@@ -34,7 +34,7 @@ test.describe("Замечания и предложения", () => {
   test("сотрудник отправляет предложение, администратор отвечает, автор видит результат", async ({ browser, request }) => {
     expect((await request.get(api)).status()).toBe(401)
     const [author, admin, other] = await Promise.all([
-      signIn(browser, "employee"), signIn(browser, "admin"), signIn(browser, "hr_manager"),
+      signIn(browser, "department_head"), signIn(browser, "admin"), signIn(browser, "second_department_head"),
     ])
     try {
       const page = await author.newPage()
@@ -97,7 +97,7 @@ test.describe("Замечания и предложения", () => {
   test("оба вложения сохраняются, снимок учитывает прокрутку, доступ имеют автор и администратор", async ({ browser }) => {
     test.skip(process.env.FEEDBACK_S3_E2E !== "true", "Требуется отдельный закрытый бакет MinIO")
     const [author, admin, other] = await Promise.all([
-      signIn(browser, "employee"), signIn(browser, "admin"), signIn(browser, "hr_manager"),
+      signIn(browser, "department_head"), signIn(browser, "admin"), signIn(browser, "second_department_head"),
     ])
     const employee = await browser.newContext({ baseURL: e2eBaseURL() })
     try {
@@ -180,7 +180,7 @@ test.describe("Замечания и предложения", () => {
 
   test("просроченное или повреждённое вложение можно убрать и отправить текст", async ({ browser }) => {
     test.skip(process.env.FEEDBACK_S3_E2E !== "true", "Требуется отдельный закрытый бакет MinIO")
-    const author = await signIn(browser, "employee")
+    const author = await signIn(browser, "department_head")
     try {
       const input = feedbackPayload("Проверка вложений")
       const oversize = await author.request.post(`${api}/uploads/presign`, {

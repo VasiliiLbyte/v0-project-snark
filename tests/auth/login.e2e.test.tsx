@@ -56,11 +56,11 @@ describe("Login page e2e client flow", () => {
               email: body.email,
               firstName: "Тест",
               lastName: "Пользователь",
-              role: "employee",
+              role: "department_head",
               departmentId: null,
               isActive: true,
             },
-            role: "employee",
+            role: "department_head",
           })
         }
 

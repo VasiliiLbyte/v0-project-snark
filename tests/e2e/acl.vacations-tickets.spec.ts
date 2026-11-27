@@ -3,15 +3,12 @@ import { apiAs, storageStateFor } from "./helpers/auth"
 
 /**
  * Отпуска (vacations) и Заявки в поддержку (tickets).
- * - Сотрудник: пользовательский контур — /profile вкладка «Отпуск», GET /api/vacations,
- *   GET /api/vacations/balance, /support, GET /api/tickets.
- * - HR/admin: админский контур /admin/vacations (+API admin|hr).
- * - Admin: /admin/tickets (+API — только admin).
- * - Employee: 403 на админских API.
+ * - Пользователи имеют доступ к API отпусков и к своим заявкам в поддержку.
+ * - Административные страницы и API доступны администратору.
  */
 test.describe("Отпуска (vacations)", () => {
-  test.describe("employee — пользовательский контур", () => {
-    test.use({ storageState: storageStateFor("employee") })
+  test.describe("руководитель отдела", () => {
+    test.use({ storageState: storageStateFor("department_head") })
 
     test("GET /api/vacations → 200", async ({ request }) => {
       const response = await request.get("/api/vacations")
@@ -23,14 +20,14 @@ test.describe("Отпуска (vacations)", () => {
       expect(response.status()).toBe(200)
     })
 
-    test("/profile — вкладка «Отпуск» доступна", async ({ page }) => {
+    test("/profile — раздел «Отпуск» скрыт", async ({ page }) => {
       await page.goto("/profile")
-      await page.getByRole("button", { name: "Отпуск", exact: true }).click()
-      await expect(page.getByText("Остаток дней")).toBeVisible()
+      await expect(page.getByRole("button", { name: "Отпуск", exact: true })).toHaveCount(0)
+      await expect(page.getByRole("button", { name: "В отпуске", exact: true })).toBeVisible()
     })
 
-    test("employee: GET /api/admin/vacations → 403", async ({ request }) => {
-      const api = await apiAs(request, "employee")
+    test("руководитель отдела: GET /api/admin/vacations → 403", async ({ request }) => {
+      const api = await apiAs(request, "department_head")
       try {
         const response = await api.get("/api/admin/vacations")
         expect(response.status()).toBe(403)
@@ -40,19 +37,12 @@ test.describe("Отпуска (vacations)", () => {
     })
   })
 
-  test.describe("hr_manager — админский контур", () => {
-    test.use({ storageState: storageStateFor("hr_manager") })
 
-    test("hr_manager: GET /api/admin/vacations → 200 (роль допущена)", async ({ request }) => {
-      const response = await request.get("/api/admin/vacations")
-      expect(response.status()).toBe(200)
-    })
-  })
 })
 
 test.describe("Заявки в поддержку (tickets)", () => {
-  test.describe("employee", () => {
-    test.use({ storageState: storageStateFor("employee") })
+  test.describe("department_head", () => {
+    test.use({ storageState: storageStateFor("department_head") })
 
     test("/support → 200, заголовок «Поддержка»", async ({ page }) => {
       const response = await page.goto("/support")
@@ -65,8 +55,8 @@ test.describe("Заявки в поддержку (tickets)", () => {
       expect(response.status()).toBe(200)
     })
 
-    test("employee: GET /api/admin/tickets → 403", async ({ request }) => {
-      const api = await apiAs(request, "employee")
+    test("руководитель отдела: GET /api/admin/tickets → 403", async ({ request }) => {
+      const api = await apiAs(request, "department_head")
       try {
         const response = await api.get("/api/admin/tickets")
         expect(response.status()).toBe(403)

@@ -260,7 +260,7 @@ async function isTaskParticipant(taskId: string, userId: string): Promise<boolea
 }
 
 async function canAccessTask(task: PortalTask, userId: string, role?: string): Promise<boolean> {
-  if (role === "admin" || role === "hr_manager") return true
+  if (role === "admin") return true
   if (task.assigneeId === userId || task.creatorId === userId) return true
   return isTaskParticipant(task.id, userId)
 }
@@ -276,7 +276,6 @@ export async function listTasks(
     let filtered = mockTasks.filter(
       (task) =>
         role === "admin" ||
-        role === "hr_manager" ||
         task.assigneeId === userId ||
         task.creatorId === userId
     )
@@ -329,7 +328,7 @@ export async function listTasks(
   const today = todayDateOnly()
 
   const conditions = []
-  if (role !== "admin" && role !== "hr_manager") {
+  if (role !== "admin") {
     conditions.push(
       or(
         eq(tasks.assigneeId, userId),
@@ -675,7 +674,6 @@ export async function getTaskDetail(
     if (!task) return null
     const allowed =
       role === "admin" ||
-      role === "hr_manager" ||
       task.assigneeId === userId ||
       task.creatorId === userId
     if (!allowed) return null
@@ -1047,7 +1045,6 @@ export async function reorderTasks(
       const task = mockTasks[index]
       const allowed =
         role === "admin" ||
-        role === "hr_manager" ||
         task.assigneeId === userId ||
         task.creatorId === userId
       if (!allowed) {
@@ -1319,7 +1316,7 @@ export async function deleteTask(id: string, userId: string, role?: string): Pro
   const task = await getTaskDetail(id, userId, role)
   if (!task) throw new Error("Задача не найдена")
   const canDelete =
-    role === "admin" || role === "hr_manager" || task.creatorId === userId
+    role === "admin" || task.creatorId === userId
   if (!canDelete) throw new Error("Нет прав на удаление задачи")
 
   if (isMockDb()) {
@@ -1356,7 +1353,6 @@ export async function addTaskParticipant(
   if (!task) throw new Error("Задача не найдена")
   const canEdit =
     role === "admin" ||
-    role === "hr_manager" ||
     task.creatorId === userId ||
     task.assigneeId === userId
   if (!canEdit) throw new Error("Нет прав на изменение участников")

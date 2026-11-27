@@ -14,7 +14,7 @@ interface RouteContext {
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
-    requireRole(request, ["admin", "hr_manager"])
+    await requireRole(request, ["admin"])
     const { id } = await context.params
     const body = await request.json()
     const parsed = ticketCategoryUpsertSchema.partial().safeParse(body)
@@ -49,7 +49,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
 export async function DELETE(request: NextRequest, context: RouteContext) {
   try {
-    requireRole(request, ["admin", "hr_manager"])
+    await requireRole(request, ["admin"])
     const { id } = await context.params
     await getPortalRepositoryServer().deleteTicketCategory(id)
     await writeAuditLog({

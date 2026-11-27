@@ -77,7 +77,7 @@ export function AdminUsersCredentialsDialog(props: {
         <DialogHeader>
           <DialogTitle>Логин и пароль</DialogTitle>
           <DialogDescription>
-            Текущий пароль нельзя просмотреть. Можно только задать новый. Текущий email:{" "}
+            Здесь можно изменить логин или задать временный пароль. Текущий email{" "}
             <span className="font-medium text-foreground">{props.currentEmail}</span>
           </DialogDescription>
         </DialogHeader>
@@ -93,13 +93,13 @@ export function AdminUsersCredentialsDialog(props: {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="admin-user-password">Новый пароль</Label>
+            <Label htmlFor="admin-user-password">Временный пароль</Label>
             <div className="flex gap-2">
               <Input
                 id="admin-user-password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
-                placeholder="Оставьте пустым чтобы не менять"
+                placeholder="Оставьте пустым, чтобы сохранить пароль"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
@@ -115,7 +115,7 @@ export function AdminUsersCredentialsDialog(props: {
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Текущий пароль нельзя просмотреть. Можно только задать новый.
+              Минимум 12 символов. Пользователь сменит его при следующем входе.
             </p>
           </div>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}

@@ -57,7 +57,7 @@ function memberIds(channelId: string): string[] {
 }
 
 function canBypassWindow(role?: UserRole): boolean {
-  return role === "admin" || role === "hr_manager"
+  return role === "admin"
 }
 
 function assertWindow(createdAt: string, role?: UserRole): void {

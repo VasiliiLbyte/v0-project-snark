@@ -39,7 +39,7 @@ const DAY_TITLE_FORMATTER = new Intl.DateTimeFormat("ru-RU", {
 })
 
 function isManager(role: UserRole): boolean {
-  return role === "admin" || role === "hr_manager"
+  return role === "admin"
 }
 
 function parseMonth(month: string): { year: number; monthIndex: number } {

@@ -25,7 +25,7 @@ import {
   type ShopRemarkEventKind,
 } from "@/types/shop-remarks"
 
-export const userRoleEnum = pgEnum("user_role", ["admin", "hr_manager", "employee"])
+export const userRoleEnum = pgEnum("user_role", ["admin", "department_head"])
 
 export const departments = pgTable(
   "departments",
@@ -71,9 +71,10 @@ export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
   firstName: text("first_name").notNull(),
   lastName: text("last_name").notNull(),
-  role: userRoleEnum("role").notNull().default("employee"),
+  role: userRoleEnum("role").notNull().default("department_head"),
   departmentId: uuid("department_id").references((): AnyPgColumn => departments.id, { onDelete: "set null" }),
   isActive: boolean("is_active").notNull().default(true),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),

@@ -24,6 +24,7 @@ import { isVisiblePortalLink } from "@/lib/navigation/sections"
 import type { UserRole } from "@/types/auth"
 import type { SidebarItem } from "@/types/portal"
 import { cn } from '@/lib/utils'
+import packageMetadata from '@/package.json'
 
 interface SidebarProps {
   isOpen?: boolean
@@ -162,6 +163,9 @@ export function Sidebar({
             )
           })}
         </nav>
+        <p className="shrink-0 border-t border-sidebar-border px-6 py-3 text-xs text-sidebar-foreground/70">
+          Версия портала {packageMetadata.version}
+        </p>
       </aside>
     </>
   )

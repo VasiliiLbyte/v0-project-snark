@@ -22,7 +22,7 @@ function isMutationError(error: unknown): error is MutationErrorLike {
 
 export async function GET(request: NextRequest) {
   try {
-    requireRole(request, ["admin", "hr_manager"])
+    await requireRole(request, ["admin"])
     const data = await getPortalRepositoryServer().listAdminDepartments()
     const response = adminDepartmentsResponseSchema.parse(data)
     return NextResponse.json(response)
@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const body = await request.json()
     const parsed = adminDepartmentUpsertSchema.safeParse(body)
     if (!parsed.success) {

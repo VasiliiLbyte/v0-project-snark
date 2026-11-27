@@ -1,6 +1,6 @@
-import { notFound, redirect } from "next/navigation"
+import { notFound } from "next/navigation"
 import { KnowledgeEditorForm } from "@/components/admin/knowledge-editor-form"
-import { getServerSession } from "@/lib/auth/server-session"
+import { requireAdminSession } from "@/lib/auth/server-session"
 import { loadKnowledgeArticleById } from "@/lib/portal-data/loaders"
 
 export const dynamic = "force-dynamic"
@@ -16,13 +16,7 @@ interface EditKnowledgeArticlePageProps {
 export default async function EditKnowledgeArticlePage({
   params,
 }: EditKnowledgeArticlePageProps) {
-  const session = await getServerSession()
-  if (!session) {
-    redirect("/login")
-  }
-  if (session.role !== "admin" && session.role !== "hr_manager") {
-    redirect("/admin")
-  }
+  await requireAdminSession()
   const { id } = await params
   const data = await loadKnowledgeArticleById(id, true)
   if (!data.item) notFound()

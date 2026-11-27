@@ -22,12 +22,12 @@ export default async function DocumentsPage({
   // берутся из верифицированного JWT). departmentId резолвится на сервере из БД
   // (getServerDepartmentId), а НЕ из заголовка: middleware намеренно не инжектит
   // x-user-department (в JWT его нет; edge + БД = антипаттерн) и удаляет
-  // подделанный клиентский. Для admin/hr_manager отдел не нужен — они видят всё.
+  // подделанный клиентский. Для admin отдел не нужен — они видят всё.
   const session = await getServerSession()
-  const role = session?.role ?? "employee"
+  const role = session?.role ?? "department_head"
   const userId = session?.userId
   let departmentId: string | null | undefined
-  if (userId && role !== "admin" && role !== "hr_manager") {
+  if (userId && role !== "admin") {
     departmentId = await getServerDepartmentId(userId)
   }
 

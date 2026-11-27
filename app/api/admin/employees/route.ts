@@ -10,7 +10,7 @@ import {
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const data = await getPortalRepositoryServer().listAdminEmployees()
     const response = adminEmployeesResponseSchema.parse(data)
 
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const body = await request.json()
     const parsed = adminEmployeeUpsertSchema.safeParse(body)
     if (!parsed.success) {

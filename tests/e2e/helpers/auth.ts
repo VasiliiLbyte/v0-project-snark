@@ -3,17 +3,17 @@
  *
  * Учётки берутся из .env.local (как в scripts/seed-dev-users.ts):
  *   DEV_ADMIN_EMAIL / DEV_ADMIN_PASSWORD        → role=admin       (default admin@snark.ru)
- *   DEV_HR_EMAIL / DEV_HR_PASSWORD              → role=hr_manager  (default hr@snark.ru)
- *   DEV_EMPLOYEE_EMAIL / DEV_EMPLOYEE_PASSWORD  → role=employee    (default employee@snark.ru)
+ *   DEV_HR_EMAIL / DEV_HR_PASSWORD              → role=department_head  (default hr@snark.ru)
+ *   DEV_EMPLOYEE_EMAIL / DEV_EMPLOYEE_PASSWORD  → role=department_head    (default employee@snark.ru)
  *
  * Пароли НЕ хардкодим: если переменная не задана — падаем с понятной ошибкой.
- * Demo-сотрудники (scripts/seed-demo.ts, роль employee) используют DEMO_PASSWORD.
+ * Demo-сотрудники (scripts/seed-demo.ts, роль department_head) используют DEMO_PASSWORD.
  */
 import path from "node:path"
 import { request as playwrightRequest, type BrowserContext, type Page, type APIRequestContext } from "@playwright/test"
 
-export const ROLES = ["admin", "hr_manager", "employee"] as const
-export type Role = (typeof ROLES)[number]
+export const TEST_ACCOUNTS = ["admin", "second_department_head", "department_head"] as const
+export type TestAccount = (typeof TEST_ACCOUNTS)[number]
 
 export interface Credentials {
   email: string
@@ -48,7 +48,7 @@ export function e2eBaseURL(): string {
 }
 
 const CREDENTIAL_ENV: Record<
-  Role,
+  TestAccount,
   { emailEnv: string; passwordEnv: string; defaultEmail: string }
 > = {
   admin: {
@@ -56,19 +56,19 @@ const CREDENTIAL_ENV: Record<
     passwordEnv: "DEV_ADMIN_PASSWORD",
     defaultEmail: "admin@snark.ru",
   },
-  hr_manager: {
+  second_department_head: {
     emailEnv: "DEV_HR_EMAIL",
     passwordEnv: "DEV_HR_PASSWORD",
     defaultEmail: "hr@snark.ru",
   },
-  employee: {
+  department_head: {
     emailEnv: "DEV_EMPLOYEE_EMAIL",
     passwordEnv: "DEV_EMPLOYEE_PASSWORD",
     defaultEmail: "employee@snark.ru",
   },
 }
 
-export function credentialsFor(role: Role): Credentials {
+export function credentialsFor(role: TestAccount): Credentials {
   loadEnv()
   const email = (process.env[CREDENTIAL_ENV[role].emailEnv] ?? CREDENTIAL_ENV[role].defaultEmail)
     .trim()
@@ -83,7 +83,7 @@ export function credentialsFor(role: Role): Credentials {
   return { email, password }
 }
 
-/** Учётные записи demo-сотрудников (scripts/seed-demo.ts), все role=employee, пароль — DEMO_PASSWORD. */
+/** Учётные записи demo-сотрудников (scripts/seed-demo.ts), все role=department_head, пароль — DEMO_PASSWORD. */
 export const DEMO_ACCOUNT_EMAILS: string[] = [
   "i.ivanov@snark.ru",
   "a.petrova@snark.ru",
@@ -97,7 +97,7 @@ export const DEMO_ACCOUNT_EMAILS: string[] = [
   "o.nikitina@snark.ru",
 ]
 
-export function storageStateFor(role: Role): string {
+export function storageStateFor(role: TestAccount): string {
   return path.join(STORAGE_STATE_DIR, `${role}.json`)
 }
 
@@ -134,7 +134,7 @@ export async function loginViaUi(page: Page, credentials: Credentials): Promise<
 /** API-контекст с куками конкретной роли (storageState из global-setup). */
 export async function apiAs(
   _request: APIRequestContext,
-  role: Role
+  role: TestAccount
 ): Promise<APIRequestContext> {
   loadEnv()
   // Фикстура request — APIRequestContext без newContext; создаём через playwrightRequest.
@@ -148,7 +148,7 @@ export async function apiAs(
  * Свежий API-контекст: POST /api/auth/login (не storageState).
  * Обход D-2 — устаревший access JWT после длинного Playwright-прогона.
  */
-export async function apiLoggedInAs(role: Role): Promise<APIRequestContext> {
+export async function apiLoggedInAs(role: TestAccount): Promise<APIRequestContext> {
   loadEnv()
   const ctx = await playwrightRequest.newContext({ baseURL: e2eBaseURL() })
   const creds = credentialsFor(role)

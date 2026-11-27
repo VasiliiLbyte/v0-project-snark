@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireRole, type AuthError } from "@/lib/auth/request-auth"
+import { privateAuthHeaders } from "@/lib/auth/auth-response"
+import { generateTemporaryPassword } from "@/lib/auth/password-setup"
+import { hashPassword } from "@/lib/auth/password"
 import { writeAuditLog } from "@/lib/audit/log"
+import { isMockAuth } from "@/lib/config/mode"
 import { PortalUserMutationError } from "@/lib/repositories/portal-repository.drizzle"
+import { setMockPortalPassword } from "@/lib/repositories/portal-repository.mock"
 import { getPortalRepositoryServer } from "@/lib/repositories/portal-repository.server"
 import {
   adminPortalUserCreateSchema,
-  adminPortalUserSingleResponseSchema,
+  adminPortalUserCreatedResponseSchema,
   adminPortalUsersResponseSchema,
   apiErrorSchema,
 } from "@/lib/validators/portal"
@@ -24,7 +29,7 @@ function isMutationError(error: unknown): error is MutationErrorLike {
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = requireRole(request, ["admin"])
+    const auth = await requireRole(request, ["admin"])
     const data = await getPortalRepositoryServer().listAdminPortalUsers()
     const response = adminPortalUsersResponseSchema.parse(data)
 
@@ -51,20 +56,24 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = requireRole(request, ["admin"])
-    const body = await request.json()
+    const auth = await requireRole(request, ["admin"])
+    const body = await request.json().catch(() => null)
     const parsed = adminPortalUserCreateSchema.safeParse(body)
     if (!parsed.success) {
       const payload = apiErrorSchema.parse({
-        error: "Проверьте корректность данных: email, пароль (не короче 6 символов), имя и фамилия",
+        error: "Проверьте рабочий email, имя, фамилию и роль пользователя",
         code: "INVALID_PAYLOAD",
       })
       return NextResponse.json(payload, { status: 400 })
     }
 
     try {
-      const created = await getPortalRepositoryServer().createAdminPortalUser(parsed.data)
-      const response = adminPortalUserSingleResponseSchema.parse({ item: created })
+      const temporaryPassword = generateTemporaryPassword()
+      const created = await getPortalRepositoryServer().createAdminPortalUser({ ...parsed.data, password: temporaryPassword })
+      if (isMockAuth()) setMockPortalPassword(created.id, await hashPassword(temporaryPassword), true)
+      const response = adminPortalUserCreatedResponseSchema.parse({
+        item: created, credentials: { login: created.email, temporaryPassword },
+      })
       await writeAuditLog({
         userId: auth.userId,
         action: "admin:users:create",
@@ -72,7 +81,7 @@ export async function POST(request: NextRequest) {
         resourceId: created.id,
         statusCode: 201,
       })
-      return NextResponse.json(response, { status: 201 })
+      return NextResponse.json(response, { status: 201, headers: privateAuthHeaders })
     } catch (mutationError) {
       if (mutationError instanceof PortalUserMutationError || isMutationError(mutationError)) {
         const status = mutationError.status

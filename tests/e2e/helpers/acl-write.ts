@@ -51,7 +51,7 @@ async function createTask(
 export async function setupAclWriteFixtures(): Promise<AclWriteFixtures> {
   const stamp = Date.now()
   const adminApi = await apiLoggedInAs("admin")
-  const employeeApi = await apiLoggedInAs("employee")
+  const employeeApi = await apiLoggedInAs("department_head")
 
   try {
     const adminUserId = await resolveUserId(adminApi)

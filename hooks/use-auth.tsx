@@ -11,10 +11,7 @@ import {
 } from "react"
 import type { User } from "@/types/auth"
 
-interface LoginResult {
-  accessToken: string
-  user: User
-}
+type LoginResult = { accessToken: string; user: User } | { mustChangePassword: true }
 
 interface AuthContextValue {
   user: User | null
@@ -79,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const data = (await response.json()) as LoginResult
-    setUser(data.user)
+    setUser("mustChangePassword" in data ? null : data.user)
     return data
   }, [])
 

@@ -201,7 +201,7 @@ async function main() {
           passwordHash,
           firstName: firstName || "Неизвестно",
           lastName: lastName || middleName || "Неизвестно",
-          role: "employee",
+          role: "department_head",
           departmentId,
           isActive: true,
         })

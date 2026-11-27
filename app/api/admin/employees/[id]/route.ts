@@ -14,7 +14,7 @@ interface RouteContext {
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const { id } = await context.params
     const body = await request.json()
 
@@ -65,7 +65,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
 export async function PUT(request: NextRequest, context: RouteContext) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const { id } = await context.params
     const body = await request.json()
 
@@ -103,8 +103,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
 export async function DELETE(request: NextRequest, context: RouteContext) {
   try {
-    const auth = requireRole(request, ["admin"])
-    // только admin может удалять — hr_manager может только скрывать
+    const auth = await requireRole(request, ["admin"])
     const { id } = await context.params
 
     await getPortalRepositoryServer().deleteAdminEmployee(id)

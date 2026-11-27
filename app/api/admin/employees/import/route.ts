@@ -140,7 +140,7 @@ function buildPayloadFromRow(row: SheetRow): AdminEmployeeUpsertPayload | null {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const formData = await request.formData()
     const file = formData.get("file")
 

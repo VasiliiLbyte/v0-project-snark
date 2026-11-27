@@ -5,10 +5,10 @@ import { workingVacationRange } from "./helpers/dates"
 import { expectToast } from "./helpers/toast"
 
 test.describe("Product journey — задачи", () => {
-  test.use({ storageState: storageStateFor("employee") })
+  test.use({ storageState: storageStateFor("department_head") })
 
   test.beforeEach(async ({ context }) => {
-    await loginViaApi(context, credentialsFor("employee"))
+    await loginViaApi(context, credentialsFor("department_head"))
   })
 
   test("create → статус «В работе» → комментарий", async ({ page }) => {
@@ -46,9 +46,9 @@ test.describe("Product journey — чат + SSE", () => {
     const stamp = Date.now()
     const msg = `E2E SSE ${stamp}`
 
-    const contextA = await browser.newContext({ storageState: storageStateFor("employee") })
+    const contextA = await browser.newContext({ storageState: storageStateFor("department_head") })
     const contextB = await browser.newContext()
-    await loginViaApi(contextA, credentialsFor("employee"))
+    await loginViaApi(contextA, credentialsFor("department_head"))
     await loginDemoContext(contextB)
 
     const pageA = await contextA.newPage()
@@ -130,9 +130,9 @@ test.describe("Product journey — чат + SSE", () => {
     const original = `E2E edit ${stamp}`
     const edited = `E2E edited ${stamp}`
 
-    const contextA = await browser.newContext({ storageState: storageStateFor("employee") })
+    const contextA = await browser.newContext({ storageState: storageStateFor("department_head") })
     const contextB = await browser.newContext()
-    await loginViaApi(contextA, credentialsFor("employee"))
+    await loginViaApi(contextA, credentialsFor("department_head"))
     await loginDemoContext(contextB)
 
     const pageA = await contextA.newPage()
@@ -214,10 +214,10 @@ test.describe("Product journey — чат + SSE", () => {
 })
 
 test.describe("Product journey — заявка в поддержку", () => {
-  test.use({ storageState: storageStateFor("employee") })
+  test.use({ storageState: storageStateFor("department_head") })
 
   test.beforeEach(async ({ context }) => {
-    await loginViaApi(context, credentialsFor("employee"))
+    await loginViaApi(context, credentialsFor("department_head"))
   })
 
   test("POST /support → toast + строка в таблице", async ({ page }) => {
@@ -241,35 +241,20 @@ test.describe("Product journey — заявка в поддержку", () => {
   })
 })
 
-test.describe("Product journey — отпуск", () => {
-  test.use({ storageState: storageStateFor("employee") })
+test.describe("Product journey — API отпусков", () => {
+  test.use({ storageState: storageStateFor("department_head") })
 
-  test.beforeEach(async ({ context }) => {
-    await loginViaApi(context, credentialsFor("employee"))
-  })
+  test("заявка попадает в список со статусом «На согласовании»", async ({ context }) => {
+    await loginViaApi(context, credentialsFor("department_head"))
+    const { start, end } = workingVacationRange(new Date(), 21 + (Date.now() % 14))
+    const response = await context.request.post("/api/vacations", {
+      data: { startDate: start, endDate: end, type: "annual" },
+    })
+    expect(response.status()).toBe(201)
+    const created = await response.json()
 
-  test("подача заявки → badge «На согласовании»", async ({ page }) => {
-    const stamp = Date.now()
-    const { start, end } = workingVacationRange(new Date(), 21 + (stamp % 14))
-
-    await page.goto("/profile")
-    await expect(page.getByRole("heading", { name: /Сидоров/i })).toBeVisible()
-    const balanceReady = page.waitForResponse(
-      (response) => response.url().includes("/api/vacations/balance") && response.ok(),
-      { timeout: 20_000 }
-    )
-    await page.getByRole("button", { name: "Отпуск", exact: true }).click()
-    await balanceReady
-    await expect(page.getByText("Остаток дней")).toBeVisible({ timeout: 15_000 })
-
-    await page.getByRole("button", { name: "Подать заявку" }).click()
-    await expect(page.getByRole("heading", { name: "Подать заявку на отпуск" })).toBeVisible()
-
-    await page.locator("#vacation-start").fill(start)
-    await page.locator("#vacation-end").fill(end)
-    await page.getByRole("button", { name: "Отправить заявку" }).click()
-
-    await expectToast(page, "Заявка отправлена")
-    await expect(page.getByText("На согласовании").first()).toBeVisible({ timeout: 10_000 })
+    const list = await context.request.get("/api/vacations")
+    expect(list.status()).toBe(200)
+    expect((await list.json()).items).toContainEqual(expect.objectContaining({ id: created.id, status: "pending" }))
   })
 })

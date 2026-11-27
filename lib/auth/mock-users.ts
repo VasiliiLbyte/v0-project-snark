@@ -46,7 +46,7 @@ export function loadMockAuthUsers(env: NodeJS.ProcessEnv = process.env): MockAut
       passwordEnv: "DEV_HR_PASSWORD",
       firstName: "Анна",
       lastName: "Петрова",
-      role: "hr_manager",
+      role: "department_head",
       defaultEmail: "hr@snark.ru",
     },
     {
@@ -55,7 +55,7 @@ export function loadMockAuthUsers(env: NodeJS.ProcessEnv = process.env): MockAut
       passwordEnv: "DEV_EMPLOYEE_PASSWORD",
       firstName: "Иван",
       lastName: "Сидоров",
-      role: "employee",
+      role: "department_head",
       defaultEmail: "employee@snark.ru",
     },
   ]

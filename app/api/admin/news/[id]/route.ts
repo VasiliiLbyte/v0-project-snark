@@ -14,7 +14,7 @@ interface RouteContext {
 
 export async function GET(request: NextRequest, context: RouteContext) {
   try {
-    requireRole(request, ["admin", "hr_manager"])
+    await requireRole(request, ["admin"])
     const { id } = await context.params
     const response = await getPortalRepositoryServer().getNewsById(id, true)
     return NextResponse.json(newsDetailResponseSchema.parse(response))
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
 export async function PUT(request: NextRequest, context: RouteContext) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const { id } = await context.params
     const body = await request.json()
     const parsed = newsEditorSchema.safeParse(body)
@@ -70,7 +70,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
 export async function DELETE(request: NextRequest, context: RouteContext) {
   try {
-    const auth = requireRole(request, ["admin", "hr_manager"])
+    const auth = await requireRole(request, ["admin"])
     const { id } = await context.params
     await getPortalRepositoryServer().deleteNews(id)
     await writeAuditLog({

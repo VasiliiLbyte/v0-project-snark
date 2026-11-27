@@ -1,171 +1,88 @@
 import { eq } from "drizzle-orm"
 import { NextResponse } from "next/server"
-import { findMockAuthUser } from "@/lib/auth/mock-users"
+import { clearSessionCookies, privateAuthHeaders } from "@/lib/auth/auth-response"
+import { createLoginResponse } from "@/lib/auth/login-session"
 import { mockCreateSession } from "@/lib/auth/mock-session"
+import { findMockAuthUser } from "@/lib/auth/mock-users"
+import { passwordSetupCredential } from "@/lib/auth/password-setup"
 import { verifyPassword } from "@/lib/auth/password"
-import { createSession, getRefreshTokenExpiryDate } from "@/lib/auth/session"
-import { isMockAuth } from "@/lib/config/mode"
 import {
-  ACCESS_TOKEN_COOKIE,
-  ACCESS_TOKEN_TTL_SECONDS,
-  type AccessTokenPayload,
-  generateAccessToken,
-  generateRefreshToken,
-  REFRESH_TOKEN_COOKIE,
-  REFRESH_TOKEN_TTL_SECONDS,
+  generatePasswordSetupToken,
+  PASSWORD_SETUP_COOKIE,
+  PASSWORD_SETUP_TTL_SECONDS,
   validateCookieConfig,
 } from "@/lib/auth/tokens"
+import { isMockAuth } from "@/lib/config/mode"
 import { db } from "@/lib/db/client"
 import { users } from "@/lib/db/schema"
+import { findMockPortalAccount } from "@/lib/repositories/portal-repository.mock"
 import { loginSchema } from "@/lib/validators/auth"
 
-const INVALID_CREDENTIALS_MESSAGE = "Неверный email или пароль"
+function invalidCredentials() {
+  return NextResponse.json({ error: "Неверный email или пароль" }, { status: 401 })
+}
+
+function inactiveAccount() {
+  return NextResponse.json({ error: "Аккаунт деактивирован" }, { status: 403 })
+}
+
+function requirePasswordChange(userId: string, passwordHash: string) {
+  const response = NextResponse.json({ mustChangePassword: true }, { headers: privateAuthHeaders })
+  clearSessionCookies(response)
+  response.cookies.set(
+    PASSWORD_SETUP_COOKIE,
+    generatePasswordSetupToken(userId, passwordSetupCredential(passwordHash)),
+    validateCookieConfig(PASSWORD_SETUP_TTL_SECONDS),
+  )
+  return response
+}
 
 export async function POST(request: Request) {
   try {
-    const payload = await request.json()
-    const parsed = loginSchema.safeParse(payload)
-
+    const parsed = loginSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Проверьте корректность введенных данных" },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: "Проверьте корректность введенных данных" }, { status: 400 })
     }
-
     const { email, password } = parsed.data
 
     if (isMockAuth()) {
+      const account = findMockPortalAccount({ email })
+      if (account?.credentials) {
+        const { credentials, ...user } = account
+        if (!(await verifyPassword(password, credentials.passwordHash))) return invalidCredentials()
+        if (!user.isActive) return inactiveAccount()
+        if (credentials.mustChangePassword) return requirePasswordChange(user.id, credentials.passwordHash)
+        return await createLoginResponse(user, mockCreateSession)
+      }
+
       const mockUser = findMockAuthUser(email, password)
-      if (!mockUser) {
-        return NextResponse.json({ error: INVALID_CREDENTIALS_MESSAGE }, { status: 401 })
-      }
-      if (!mockUser.isActive) {
-        return NextResponse.json({ error: "Аккаунт деактивирован" }, { status: 403 })
-      }
-
-      const accessPayload: Pick<AccessTokenPayload, "userId" | "email" | "role"> = {
-        userId: mockUser.id,
-        email: mockUser.email,
-        role: mockUser.role,
-      }
-      const accessToken = generateAccessToken(accessPayload)
-      const refreshToken = generateRefreshToken({ userId: mockUser.id })
-      await mockCreateSession({
-        userId: mockUser.id,
-        refreshToken,
-        expiresAt: getRefreshTokenExpiryDate(),
-      })
-
-      const response = NextResponse.json({
-        accessToken,
-        user: {
-          id: mockUser.id,
-          email: mockUser.email,
-          firstName: mockUser.firstName,
-          lastName: mockUser.lastName,
-          role: mockUser.role,
-          departmentId: mockUser.departmentId,
-          isActive: mockUser.isActive,
-        },
-        role: mockUser.role,
-      })
-      response.cookies.set(
-        REFRESH_TOKEN_COOKIE,
-        refreshToken,
-        validateCookieConfig(REFRESH_TOKEN_TTL_SECONDS)
-      )
-      response.cookies.set(
-        ACCESS_TOKEN_COOKIE,
-        accessToken,
-        validateCookieConfig(ACCESS_TOKEN_TTL_SECONDS)
-      )
-      return response
+      if (!mockUser) return invalidCredentials()
+      if (!mockUser.isActive) return inactiveAccount()
+      const { id, firstName, lastName, role, departmentId, isActive } = mockUser
+      return await createLoginResponse({ id, email, firstName, lastName, role, departmentId, isActive }, mockCreateSession)
     }
 
-    const [user] = await db
-      .select({
-        id: users.id,
-        email: users.email,
-        passwordHash: users.passwordHash,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        role: users.role,
-        departmentId: users.departmentId,
-        isActive: users.isActive,
-      })
-      .from(users)
-      .where(eq(users.email, email))
+    const [account] = await db.select({
+      id: users.id,
+      email: users.email,
+      passwordHash: users.passwordHash,
+      mustChangePassword: users.mustChangePassword,
+      firstName: users.firstName,
+      lastName: users.lastName,
+      role: users.role,
+      departmentId: users.departmentId,
+      isActive: users.isActive,
+    }).from(users).where(eq(users.email, email))
 
-    if (!user) {
-      return NextResponse.json({ error: INVALID_CREDENTIALS_MESSAGE }, { status: 401 })
-    }
+    if (!account || !(await verifyPassword(password, account.passwordHash))) return invalidCredentials()
+    const { passwordHash, mustChangePassword, ...user } = account
+    if (!user.isActive) return inactiveAccount()
+    if (mustChangePassword) return requirePasswordChange(user.id, passwordHash)
 
-    const isPasswordValid = await verifyPassword(password, user.passwordHash)
-    if (!isPasswordValid) {
-      return NextResponse.json({ error: INVALID_CREDENTIALS_MESSAGE }, { status: 401 })
-    }
-
-    if (!user.isActive) {
-      return NextResponse.json({ error: "Аккаунт деактивирован" }, { status: 403 })
-    }
-
-    try {
-      const now = new Date()
-      await db
-        .update(users)
-        .set({ lastLoginAt: now, updatedAt: now })
-        .where(eq(users.id, user.id))
-    } catch {
-      // не блокируем вход при ошибке записи last_login_at
-    }
-
-    const accessPayload: Pick<AccessTokenPayload, "userId" | "email" | "role"> = {
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-    }
-
-    const accessToken = generateAccessToken(accessPayload)
-    const refreshToken = generateRefreshToken({ userId: user.id })
-    const refreshExpiresAt = getRefreshTokenExpiryDate()
-
-    await createSession({
-      userId: user.id,
-      refreshToken,
-      expiresAt: refreshExpiresAt,
-    })
-
-    const response = NextResponse.json({
-      accessToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        role: user.role,
-        departmentId: user.departmentId,
-        isActive: user.isActive,
-      },
-      role: user.role,
-    })
-
-    response.cookies.set(
-      REFRESH_TOKEN_COOKIE,
-      refreshToken,
-      validateCookieConfig(REFRESH_TOKEN_TTL_SECONDS)
-    )
-    response.cookies.set(
-      ACCESS_TOKEN_COOKIE,
-      accessToken,
-      validateCookieConfig(ACCESS_TOKEN_TTL_SECONDS)
-    )
-
-    return response
+    const now = new Date()
+    await db.update(users).set({ lastLoginAt: now, updatedAt: now }).where(eq(users.id, user.id)).catch(() => null)
+    return await createLoginResponse(user)
   } catch {
-    return NextResponse.json(
-      { error: "Не удалось выполнить вход. Попробуйте позже." },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: "Не удалось выполнить вход. Попробуйте позже." }, { status: 500 })
   }
 }

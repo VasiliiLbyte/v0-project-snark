@@ -136,7 +136,7 @@ async function main() {
 
   let [employee] = await db.select().from(users).where(eq(users.email, employeeEmail)).limit(1)
   if (!employee) {
-    ;[employee] = await db.select().from(users).where(eq(users.role, "employee")).limit(1)
+    ;[employee] = await db.select().from(users).where(eq(users.role, "department_head")).limit(1)
   }
   if (!employee) throw new Error("Нет пользователя employee — выполни pnpm seed:dev-users / db:seed")
 

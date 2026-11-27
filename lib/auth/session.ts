@@ -16,17 +16,14 @@ export async function createSession(params: {
   userId: string
   refreshToken: string
   expiresAt?: Date
-}) {
-  const [session] = await db
+}, database: Pick<typeof db, "insert"> = db): Promise<void> {
+  await database
     .insert(refreshTokens)
     .values({
       userId: params.userId,
       tokenHash: hashRefreshToken(params.refreshToken),
       expiresAt: params.expiresAt ?? getRefreshTokenExpiryDate(),
     })
-    .returning()
-
-  return session
 }
 
 export async function validateSession(refreshToken: string) {
@@ -52,6 +49,7 @@ export async function validateSession(refreshToken: string) {
     .where(
       and(
         eq(refreshTokens.tokenHash, hashRefreshToken(refreshToken)),
+        eq(users.mustChangePassword, false),
         isNull(refreshTokens.revokedAt),
         gt(refreshTokens.expiresAt, now)
       )

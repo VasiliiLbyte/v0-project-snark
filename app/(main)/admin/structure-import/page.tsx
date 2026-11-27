@@ -1,8 +1,7 @@
 import Link from "next/link"
-import { redirect } from "next/navigation"
 import { StructureImport } from "@/components/admin/structure-import"
 import { Button } from "@/components/ui/button"
-import { getServerSession } from "@/lib/auth/server-session"
+import { requireAdminSession } from "@/lib/auth/server-session"
 
 export const dynamic = "force-dynamic"
 
@@ -11,13 +10,7 @@ export const metadata = {
 }
 
 export default async function AdminStructureImportPage() {
-  const session = await getServerSession()
-  if (!session) {
-    redirect("/login")
-  }
-  if (session.role !== "admin" && session.role !== "hr_manager") {
-    redirect("/admin")
-  }
+  await requireAdminSession()
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
