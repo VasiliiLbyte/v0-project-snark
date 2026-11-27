@@ -1,0 +1,333 @@
+#!/usr/bin/python3 -I
+
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
+
+ROOT = Path("/srv/snark")
+RELEASES = ROOT / "releases"
+TEMPLATE = Path("/etc/snark-deploy/template")
+ENV_FILE = ROOT / ".env.local"
+DATABASE = "snark_portal"
+PORTAL_URL = "https://192.168.3.204/login"
+CA = ROOT / "snark-local-ca.crt"
+RECIPIENT = TEMPLATE.parent / "backup-recipient.crt"
+RELEASE_PATTERN = r"snark-[0-9a-f]{20}"
+SOURCE_FILES = {
+    "package.json", "pnpm-lock.yaml", "tsconfig.json", "drizzle.config.ts",
+    "next-env.d.ts", "next.config.mjs", "postcss.config.mjs", "middleware.ts", "instrumentation.ts",
+}
+SOURCE_DIRS = {"app", "components", "hooks", "lib", "public", "types", "scripts"}
+COMMAND_ENV = {"PATH": "/usr/bin:/bin", "HOME": "/root", "LANG": "C.UTF-8", "COMPOSE_PROGRESS": "plain"}
+
+
+def say(message):
+    print(message, flush=True)
+
+
+def run(args, *, capture=False, stdin=subprocess.DEVNULL, stdout=None, env=None):
+    return subprocess.run(
+        args, stdin=stdin, stdout=subprocess.PIPE if capture else stdout,
+        env=COMMAND_ENV if env is None else env, check=True, timeout=1800,
+    ).stdout
+
+
+def compose(path, *args, **kwargs):
+    env = COMMAND_ENV | {"SNARK_RELEASE": path.name} if re.fullmatch(RELEASE_PATTERN, path.name) else COMMAND_ENV
+    return run([
+        "/usr/bin/docker", "compose", "--project-name", "snark-ubuntu",
+        "--env-file", str(ENV_FILE), "-f", str(path / "compose.ubuntu.yml"),
+        "-f", str(path / "compose.ubuntu.ip.yml"), *args,
+    ], env=env, **kwargs)
+
+
+def active():
+    path = (ROOT / "current").resolve(strict=True)
+    if path.parent != RELEASES or not path.is_dir():
+        raise ValueError("Unexpected location of the active release")
+    return path
+
+
+def https():
+    run(["/usr/bin/curl", "--noproxy", "*", "--cacert", str(CA), "--max-time", "15",
+         "-fsS", "-o", "/dev/null", PORTAL_URL])
+
+
+def status():
+    current = active()
+    say(f"Active release: {current.name}")
+    compose(current, "ps", "--format", "table {{.Service}}\t{{.Image}}\t{{.Status}}")
+    https()
+    say("HTTPS /login: OK")
+
+
+def receive(stream, directory):
+    digest = hashlib.sha256()
+    size = 0
+    archive = directory / "source.tar.gz"
+    with archive.open("xb") as output:
+        while chunk := stream.read(1024 * 1024):
+            size += len(chunk)
+            if size > 64 * 1024**2:
+                raise ValueError("Source archive exceeds 64 MiB")
+            digest.update(chunk)
+            output.write(chunk)
+    return archive, "snark-" + digest.hexdigest()[:20]
+
+
+def unpack(archive, destination):
+    size = 0
+    paths = set()
+    with tarfile.open(archive, "r:gz") as reader:
+        for member in reader:
+            name = member.name
+            path = PurePosixPath(name)
+            if (
+                not member.isfile() or member.issparse() or path.is_absolute() or path.as_posix() != name
+                or name in paths or any(part.startswith(".") for part in path.parts)
+                or name.startswith("public/uploads/")
+                or not (name in SOURCE_FILES or (len(path.parts) > 1 and path.parts[0] in SOURCE_DIRS))
+            ):
+                raise ValueError("Archive contains an unsupported path or entry type")
+            size += member.size
+            if len(paths) >= 5000 or size > 256 * 1024**2:
+                raise ValueError("Extracted source exceeds the release size or file count limit")
+            paths.add(name)
+            target = destination / name
+            target.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+            with target.open("xb") as output, reader.extractfile(member) as content:
+                shutil.copyfileobj(content, output)
+    if not SOURCE_FILES.issubset(paths) or json.loads((destination / "package.json").read_bytes()).get("name") != "my-project":
+        raise ValueError("Archive does not contain the SNARK portal build inputs")
+
+
+def image_ids(release):
+    return run([
+        "/usr/bin/docker", "image", "inspect", "--format", "{{.Id}}",
+        f"snark-portal:{release}", f"snark-portal-tools:{release}",
+    ], capture=True)
+
+
+def history(path, database=DATABASE):
+    return compose(path, "exec", "-T", "postgres", "psql", "-XqAt", "-F", " ",
+                   "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database,
+                   "-c", "SELECT created_at, hash FROM drizzle.__drizzle_migrations ORDER BY created_at", capture=True)
+
+
+def migration_list(path):
+    migrations = path / "lib/db/migrations"
+    rows = []
+    for entry in json.loads((migrations / "meta/_journal.json").read_bytes())["entries"]:
+        tag, timestamp = entry["tag"], entry["when"]
+        if not re.fullmatch(r"[a-zA-Z0-9_]+", tag) or type(timestamp) is not int or (rows and timestamp <= rows[-1][0]):
+            raise ValueError("Unexpected migration journal entry")
+        rows.append((timestamp, hashlib.sha256((migrations / (tag + ".sql")).read_bytes()).hexdigest()))
+    return "".join(f"{timestamp} {digest}\n" for timestamp, digest in rows).encode()
+
+
+def build(stream):
+    with tempfile.TemporaryDirectory(prefix=".incoming-", dir=RELEASES) as temporary:
+        directory = Path(temporary)
+        archive, release = receive(stream, directory)
+        source = directory / "source"
+        source.mkdir(mode=0o755)
+        unpack(archive, source)
+        if not migration_list(source).startswith(history(active())):
+            raise ValueError("The source archive changes the applied migration history")
+        path = RELEASES / release
+        ready = path / ".image-ids"
+        if path.exists():
+            if ready.is_file() and ready.read_bytes() == image_ids(release):
+                say(f"READY {release}")
+                return
+            raise ValueError("An incomplete release with this identifier already exists")
+        shutil.copytree(TEMPLATE, source, dirs_exist_ok=True)
+        source.rename(path)
+        try:
+            compose(path, "--profile", "setup", "build", "portal", "portal-tools")
+            compose(path, "run", "--rm", "--no-deps", "-T", "portal-tools", "node", "-e",
+                    'require("fs").accessSync("/app/lib/db/migrations/meta/_journal.json", require("fs").constants.R_OK)')
+            ready.write_bytes(image_ids(release))
+        except BaseException:
+            if active() != path:
+                shutil.rmtree(path)
+            raise
+        say(f"READY {release}")
+
+
+def replace_file(path, contents):
+    properties = path.stat()
+    fd, temporary = tempfile.mkstemp(prefix=".update-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            os.fchown(output.fileno(), properties.st_uid, properties.st_gid)
+            os.fchmod(output.fileno(), properties.st_mode & 0o777)
+            output.write(contents)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def select(path, env):
+    replace_file(ENV_FILE, env)
+    with tempfile.TemporaryDirectory(prefix=".activate-", dir=ROOT) as temporary:
+        link = Path(temporary) / "current"
+        link.symlink_to(path)
+        link.replace(ROOT / "current")
+
+
+def copy_backup(previous, release, stamp, backup, env):
+    names = ["postgres.dump", "rustfs.tar", "env.local", "previous-release"]
+    with (backup / "postgres.dump").open("xb") as output:
+        compose(previous, "exec", "-T", "postgres", "pg_dump", "-U", "postgres", "-Fc", DATABASE, stdout=output)
+    run(["/usr/bin/tar", "--numeric-owner", "-C", str(ROOT / "data"),
+         "-cpf", str(backup / "rustfs.tar"), "rustfs"])
+    (backup / "env.local").write_bytes(env)
+    (backup / "previous-release").write_text(previous.name + "\n")
+    digests = run(["/usr/bin/sha256sum", *(str(backup / name) for name in names)], capture=True)
+    (backup / "SHA256SUMS").write_bytes(digests.replace(os.fsencode(backup) + b"/", b""))
+    archive = backup / "backup.cms"
+    with archive.open("xb") as output, subprocess.Popen(
+        ["/usr/bin/tar", "-C", str(backup), "-cf", "-", *names, "SHA256SUMS"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=COMMAND_ENV,
+    ) as tar:
+        run(["/usr/bin/openssl", "cms", "-encrypt", "-stream", "-binary", "-aes-256-gcm",
+             "-outform", "DER", str(RECIPIENT)], stdin=tar.stdout, stdout=output)
+        if tar.wait() != 0:
+            raise ValueError("Could not encrypt the complete backup")
+    (RELEASES / release / ".latest-backup").write_text(f"managed-{release}-{stamp}\n")
+
+
+def db_tool(path, *args, **kwargs):
+    return compose(path, "exec", "-T", "postgres", *args, **kwargs)
+
+
+def restore_previous(previous, path, saved_db, failed_db, original_env, changed_schema, selected):
+    compose(path, "stop", "-t", "20", "caddy", "portal")
+    if selected:
+        select(previous, original_env)
+    if changed_schema:
+        db_tool(previous, "psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres", "-c",
+                f'BEGIN; ALTER DATABASE "{DATABASE}" RENAME TO "{failed_db}"; '
+                f'ALTER DATABASE "{saved_db}" RENAME TO "{DATABASE}"; COMMIT;')
+    compose(previous, "up", "-d", "--no-build", "--wait", "--wait-timeout", "120", "caddy")
+    https()
+
+
+def deploy(release):
+    path = RELEASES / release
+    previous = active()
+    ready = path / ".image-ids"
+    if not ready.is_file() or ready.read_bytes() != image_ids(release):
+        raise ValueError("Release was not built by the gateway or its images have changed")
+    if previous == path:
+        status()
+        return
+    original_env = ENV_FILE.read_bytes()
+    env, count = re.subn(rb"(?m)^SNARK_RELEASE=[^\r\n]*", b"SNARK_RELEASE=" + release.encode(), original_env)
+    if count != 1:
+        raise ValueError("Expected a single SNARK_RELEASE setting")
+    expected = migration_list(path)
+    if not expected.startswith(history(previous)):
+        raise ValueError("Applied migration history changed after the build")
+
+    stamp = datetime.now(UTC).strftime("%Y%m%d%H%M%S%f")
+    backup = ROOT / "backups" / f"managed-{release}-{stamp}"
+    backup.mkdir(mode=0o700)
+    saved_db, failed_db = f"snark_saved_{stamp}", f"snark_failed_{stamp}"
+    changed_schema, selected, publication_started = False, False, False
+    try:
+        say("Saving and rehearsing a backup before updating the portal")
+        compose(previous, "stop", "-t", "20", "caddy", "portal", "rustfs")
+        live_history = history(previous)
+        if not expected.startswith(live_history):
+            raise ValueError("Applied migration history changed before the update")
+        copy_backup(previous, release, stamp, backup, original_env)
+        db_tool(previous, "createdb", "-U", "postgres", "-T", "template0", saved_db)
+        with (backup / "postgres.dump").open("rb") as source:
+            db_tool(previous, "pg_restore", "--exit-on-error", "-U", "postgres", "-d", saved_db, stdin=source)
+        if history(previous, saved_db) != live_history:
+            raise ValueError("The restored database has a different migration history")
+        compose(previous, "start", "rustfs")
+
+        if expected != live_history:
+            changed_schema = True
+            say("Applying pending Drizzle migrations")
+            compose(path, "run", "--rm", "--no-deps", "-T", "portal-tools")
+        if history(previous) != expected:
+            raise ValueError("The applied migration history does not match the release")
+        compose(path, "up", "-d", "--no-build", "--no-deps", "--wait", "--wait-timeout", "120", "portal")
+        compose(path, "exec", "-T", "portal", "node", "-e",
+                """fetch('http://127.0.0.1:3000/login').then(async r => {
+                       if (!r.ok || !(await r.text()).includes('Вход в корпоративный портал')) process.exit(1)
+                   }).catch(() => process.exit(1))""")
+
+        selected = True
+        select(path, env)
+        publication_started = True
+        compose(path, "up", "-d", "--no-build", "--no-deps", "--wait", "--wait-timeout", "120", "caddy")
+        https()
+    except BaseException:
+        if not publication_started:
+            say("Update failed before publication. Restoring the previous release.")
+            restore_previous(previous, path, saved_db, failed_db, original_env, changed_schema, selected)
+        else:
+            say("Check failed after publication began. The new data and the pre-release backup are available.")
+        raise
+
+    with contextlib.suppress(subprocess.SubprocessError):
+        db_tool(path, "dropdb", "-U", "postgres", saved_db)
+    say(f"DEPLOYED {release}")
+    say(f"Backup directory: {backup}")
+
+
+def encrypted_backup(release):
+    name = (RELEASES / release / ".latest-backup").read_text().strip()
+    if not re.fullmatch(r"managed-" + re.escape(release) + r"-[0-9]{20}", name):
+        raise ValueError("Unexpected backup location")
+    with (ROOT / "backups" / name / "backup.cms").open("rb") as source:
+        shutil.copyfileobj(source, sys.stdout.buffer)
+
+
+def main():
+    stream = sys.stdin.buffer
+    request = stream.readline(128)
+    if request == b"status\n":
+        status()
+        return
+    command = re.fullmatch(rb"(deploy|backup) (" + RELEASE_PATTERN.encode() + rb")\n", request)
+    if command and command[1] == b"backup":
+        encrypted_backup(command[2].decode())
+        return
+    if request != b"build\n" and not command:
+        raise ValueError("Unsupported deploy command")
+
+    if shutil.disk_usage(ROOT).free < 8 * 1024**3:
+        raise ValueError("The deployment host has less than 8 GiB free")
+    with (ROOT / ".deployment.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if request == b"build\n":
+            build(stream)
+        else:
+            deploy(command[2].decode())
+
+
+if __name__ == "__main__":
+    os.umask(0o022)
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError, KeyError, tarfile.TarError) as error:
+        message = error.args[0] if isinstance(error, ValueError) else error.__class__.__name__
+        sys.exit(f"SNARK deploy failed: {message}")
