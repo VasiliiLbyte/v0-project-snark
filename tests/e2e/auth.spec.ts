@@ -13,7 +13,7 @@ test.describe("Сквозные сценарии авторизации", () => 
   test("login через UI (employee) → /dashboard, h1 виден", async ({ page }) => {
     await loginViaUi(page, credentialsFor("employee"))
     await expect(page).toHaveURL(/\/dashboard/)
-    await expect(page.locator("h1")).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Главная", exact: true })).toBeVisible()
   })
 
   test("неверный пароль → текст ошибки на /login", async ({ page }) => {
@@ -33,7 +33,7 @@ test.describe("Сквозные сценарии авторизации", () => 
   }) => {
     await loginViaApi(page.context(), credentialsFor("employee"))
     await page.goto("/dashboard")
-    await expect(page.locator("h1")).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Главная", exact: true })).toBeVisible()
 
     await page.getByRole("button", { name: /Выйти/ }).click()
     await expect(page).toHaveURL(/\/login/)
@@ -68,5 +68,16 @@ test.describe("Сквозные сценарии авторизации", () => 
     expect(response.status()).toBe(200)
     const body = await response.json()
     expect(body.user).toBeTruthy()
+  })
+
+  test("запрос страницы восстанавливает доступ по refresh-cookie", async ({ page }) => {
+    await loginViaApi(page.context(), credentialsFor("employee"))
+    await page.context().clearCookies({ name: "access_token" })
+
+    const response = await page.request.get("/dashboard", { maxRedirects: 0 })
+    expect(response.status()).toBe(200)
+    const restored = await page.context().cookies()
+    expect(restored.map(({ name }) => name)).toContain("access_token")
+    expect(restored.map(({ name }) => name)).toContain("refresh_token")
   })
 })

@@ -1,0 +1,135 @@
+name: snark-ubuntu
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-database-env: &database-env
+  DATABASE_URL: "postgresql://snark_portal:${POSTGRES_APP_PASSWORD:?}@postgres:5432/snark_portal"
+  DATABASE_SSL: "false"
+
+x-rustfs-image: &rustfs-image rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+x-rustfs-admin: &rustfs-admin
+  RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
+  RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
+
+services:
+  postgres:
+    image: postgres:16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: snark_portal
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
+    volumes:
+      - "${SNARK_DATA_DIR:-/srv/snark/data}/postgres:/var/lib/postgresql/data"
+      - ./deploy/ubuntu/postgres-init.sh:/docker-entrypoint-initdb.d/10-portal-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d snark_portal"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  rustfs:
+    image: *rustfs-image
+    restart: unless-stopped
+    environment:
+      <<: *rustfs-admin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_CORS_ALLOWED_ORIGINS: ${PORTAL_ORIGIN:?}
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+    volumes:
+      - "${SNARK_DATA_DIR:-/srv/snark/data}/rustfs:/data"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  s3-init:
+    image: *rustfs-image
+    profiles: [setup]
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/setup/s3-init.sh"]
+    environment:
+      <<: *rustfs-admin
+      S3_BUCKET: ${S3_BUCKET:?}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
+    volumes:
+      - ./deploy/ubuntu/s3-init.sh:/setup/s3-init.sh:ro
+
+  portal-tools:
+    build:
+      context: .
+      target: tools
+    image: "snark-portal-tools:${SNARK_RELEASE:?}"
+    profiles: [setup]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *database-env
+      DEV_ADMIN_EMAIL: ${DEV_ADMIN_EMAIL:-}
+      DEV_ADMIN_PASSWORD: ${DEV_ADMIN_PASSWORD:-}
+      DEV_HR_EMAIL: ${DEV_HR_EMAIL:-}
+      DEV_HR_PASSWORD: ${DEV_HR_PASSWORD:-}
+      DEV_EMPLOYEE_EMAIL: ${DEV_EMPLOYEE_EMAIL:-}
+      DEV_EMPLOYEE_PASSWORD: ${DEV_EMPLOYEE_PASSWORD:-}
+
+  portal:
+    build:
+      context: .
+      target: portal
+    image: "snark-portal:${SNARK_RELEASE:?}"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      <<: *database-env
+      NODE_ENV: production
+      USE_MOCK_DB: "false"
+      COOKIE_SECURE: "true"
+      PORTAL_INTERNAL_URL: http://127.0.0.1:3000
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?}
+      S3_ENDPOINT: http://rustfs:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:?}
+      S3_REGION: us-east-1
+      S3_BUCKET: ${S3_BUCKET:?}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
+      SHOP_REMARKS_PILOT_CONFIG: ${SHOP_REMARKS_PILOT_CONFIG:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      portal:
+        condition: service_healthy
+    ports:
+      - "${SNARK_BIND_IP:?}:${SNARK_HTTPS_PORT:-443}:443"
+    environment:
+      PORTAL_HOST: ${PORTAL_HOST:?}
+      S3_HOST: ${S3_HOST:?}
+      S3_BUCKET: ${S3_BUCKET:?}
+    volumes:
+      - ./deploy/ubuntu/Caddyfile:/etc/caddy/Caddyfile:ro
+      - "${SNARK_TLS_DIR:?}:/etc/snark/tls:ro"
+    logging: *logging

@@ -43,7 +43,7 @@
 | [archive/STATE-2026-07.md](archive/STATE-2026-07.md) | Карта состояния «Сделано» (редко меняется) |
 | [SPEC.md](SPEC.md) | Живое ТЗ + triage v2 |
 | [API_CONTRACT.md](API_CONTRACT.md) | Контракт portal ↔ Python protocols |
-| [DEPLOY.md](DEPLOY.md) | Runbook выкатки (local + Windows prod) |
+| [DEPLOY.md](DEPLOY.md) | Регламент запуска Ubuntu-стенда |
 | [VALIDATION.md](VALIDATION.md) | Первая валидация workflow (2026-07-15) |
 
 ### Детальные ТЗ (в репозитории, не дублируем)

@@ -15,10 +15,14 @@ export function createS3Client(config = getStorageConfig()) {
   })
 }
 
+export function createS3SigningClient(config = getStorageConfig()) {
+  return createS3Client({ ...config, endpoint: config.publicEndpoint ?? config.endpoint })
+}
+
 export const s3FileStorage: FileStorage = {
   async getPresignedUploadUrl(input) {
     const config = getStorageConfig()
-    const client = createS3Client()
+    const client = createS3SigningClient(config)
     const expiresIn = input.expiresInSeconds ?? 900
 
     const command = new PutObjectCommand({
@@ -35,7 +39,7 @@ export const s3FileStorage: FileStorage = {
 
   async getPreviewUrl(objectKey) {
     const config = getStorageConfig()
-    const client = createS3Client()
+    const client = createS3SigningClient(config)
 
     const command = new GetObjectCommand({
       Bucket: config.bucket,

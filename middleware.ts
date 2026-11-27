@@ -80,7 +80,7 @@ async function tryRefresh(request: NextRequest): Promise<{
   const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value
   if (!refreshToken) return { payload: null, setCookie: null }
 
-  const refreshResponse = await fetch(new URL("/api/auth/refresh", request.url), {
+  const refreshResponse = await fetch(new URL("/api/auth/refresh", process.env.PORTAL_INTERNAL_URL || request.url), {
     method: "POST",
     headers: {
       cookie: request.headers.get("cookie") ?? "",

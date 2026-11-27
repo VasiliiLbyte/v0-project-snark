@@ -2,7 +2,7 @@
 
 Внутренний портал компании: справочник сотрудников, новости, документы, заявки, **протоколы совещаний (аудио/видео → текст)**, **внутренний чат**, **таск-менеджер**, админ-панель.
 
-Стек: Next.js 16 (App Router) · TypeScript · Tailwind + shadcn/ui · PostgreSQL (Drizzle ORM) · MinIO (S3) · JWT · Python FastAPI + Celery (модуль протоколов).
+Стек: Next.js 16 (App Router) · TypeScript · Tailwind + shadcn/ui · PostgreSQL (Drizzle ORM) · S3-совместимое хранилище · JWT · Python FastAPI + Celery (модуль протоколов).
 
 > Все секреты живут в `.env.local` — он **не** попадает в git. Локально и на сервере он свой.
 
@@ -38,7 +38,7 @@
 
 ## Локальный запуск (разработка)
 
-**Требуется:** Node.js 22 LTS, pnpm, Docker Desktop, Python 3.12, ffmpeg (для видео).
+**Требуется:** Node.js 22 LTS, pnpm, Docker Engine с Compose, Python 3.12, ffmpeg (для видео).
 
 ### 1. Инфраструктура
 
@@ -64,27 +64,9 @@ pnpm dev
 
 MinIO-консоль: http://localhost:9001 (minioadmin / minioadmin123) → создайте бакет `snark-portal`.
 
-### 3. Сервис протоколов (аудио/видео → текст → протокол)
+### 3. Сервис протоколов
 
-```bash
-cd services/protocols
-cp .env.example .env.local
-# Укажите DATABASE_URL, REDIS_URL, ключи STT/LLM
-
-python -m venv .venv
-.venv\Scripts\activate        # Windows
-pip install -e .
-
-alembic upgrade head
-
-# Терминал 1 — API
-uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
-
-# Терминал 2 — Celery worker
-celery -A src.core.celery_app.app.celery_app worker -l info --pool=solo
-```
-
-Swagger: http://localhost:8000/docs
+Для разработки модуля совещаний используйте [отдельную инструкцию запуска](services/protocols/README.md#быстрый-старт-локально).
 
 ---
 
@@ -186,29 +168,10 @@ ACL задач / членство канала с живым Postgres — отд
 
 ---
 
-## Сервер (Windows, продакшен)
+## Ubuntu-стенд
 
-Сервер: `192.168.1.236`. На сервере всё нативное, **без Docker**: PostgreSQL, MinIO, Redis и Python-сервис протоколов — отдельные процессы; портал держит **NSSM**-сервис `snark-portal` (`next start -p 3000`).
-
-Подробный runbook: [`orchestrator_doc/DEPLOY.md`](orchestrator_doc/DEPLOY.md).
-
-### Выкатка обновлений
-
-```
-cd C:\apps\snark-portal
-git pull origin main
-pnpm install
-pnpm db:migrate
-pnpm build
-nssm restart snark-portal
-# + перезапуск Python API и Celery worker
-```
-
-### Живёт только на сервере (нет в git)
-
-- `.env.local` — секреты портала
-- `services/protocols/.env.local` — секреты Python-сервиса
-- `.bat`-скрипт деплоя
+Для Ubuntu используется `compose.ubuntu.yml` с PostgreSQL, локальным RustFS и Caddy.
+Подготовка DNS, сертификатов и запуск описаны в [регламенте](orchestrator_doc/DEPLOY.md).
 
 ---
 

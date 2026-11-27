@@ -194,7 +194,7 @@ test.describe("Замечания цеха · пилот", () => {
         const active = await context.request.get(`${path}?scope=open`)
         expect(active.ok()).toBe(true)
         const { total } = await active.json()
-        const count = new RegExp(`\\b${total} активн`)
+        const count = new RegExp(`^${total} активн`)
         const page = await context.newPage()
         await page.goto("/dashboard")
         await expect(page.getByRole("heading", { name: "Главная", exact: true })).toBeVisible()
@@ -205,7 +205,7 @@ test.describe("Замечания цеха · пилот", () => {
         await expect(directory).toHaveAttribute("href", "/contacts")
         await expect(page.getByRole("heading", { name: /Штат по отделам|Задачи по статусам|Именинники/ })).toHaveCount(0)
         const remarks = page.getByRole("link", { name: /^Замечания цеха/ })
-        await expect(remarks).toContainText(count)
+        await expect(remarks.getByText(count)).toBeVisible()
         const news = page.getByRole("region", { name: "Последние новости" })
         const [remarksBox, newsBox, colleaguesBox] = await Promise.all([
           remarks.boundingBox(), news.boundingBox(), colleagues.boundingBox(),
@@ -227,7 +227,7 @@ test.describe("Замечания цеха · пилот", () => {
 
         await page.goto(workspace)
         const tool = page.getByRole("link", { name: /^Замечания цеха/ })
-        await expect(tool).toContainText(count)
+        await expect(tool.getByText(count)).toBeVisible()
         if (total > 0) await expect(tool.getByText(count)).toHaveClass(/bg-orange-100/)
       }
     } finally {

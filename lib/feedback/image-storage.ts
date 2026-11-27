@@ -6,7 +6,7 @@ import sharp from "sharp"
 import { FeedbackError } from "@/lib/feedback/error"
 import type { FeedbackCreateInput, FeedbackUploadInput } from "@/lib/validators/feedback"
 import { getStorageConfig } from "@/lib/storage/config"
-import { createS3Client } from "@/lib/storage/s3-file-storage"
+import { createS3Client, createS3SigningClient } from "@/lib/storage/s3-file-storage"
 import { feedbackImageMaxBytes, feedbackImageMaxPixels, type FeedbackFileKind, type FeedbackImageType } from "@/types/feedback"
 
 const signedTtl = 300
@@ -17,7 +17,7 @@ function storage() {
       config.accessKeyId.startsWith("replace-with-") || config.secretAccessKey.startsWith("replace-with-")) {
     throw new FeedbackError("Хранилище вложений недоступно. Можно отправить обращение без изображений.", 503)
   }
-  return { client: createS3Client(config), bucket: config.bucket }
+  return config
 }
 
 function stagingKey(userId: string, requestId: string, kind: FeedbackFileKind, id: string) {
@@ -25,10 +25,10 @@ function stagingKey(userId: string, requestId: string, kind: FeedbackFileKind, i
 }
 
 export async function presignFeedbackUpload(userId: string, input: FeedbackUploadInput) {
-  const { client, bucket } = storage()
+  const config = storage()
   const id = randomUUID()
-  const uploadUrl = await getSignedUrl(client, new PutObjectCommand({
-    Bucket: bucket,
+  const uploadUrl = await getSignedUrl(createS3SigningClient(config), new PutObjectCommand({
+    Bucket: config.bucket,
     Key: stagingKey(userId, input.requestId, input.kind, id),
     ContentLength: input.sizeBytes,
     ContentType: input.contentType,
@@ -75,15 +75,18 @@ export interface PreparedFeedbackFile {
 
 export async function discardFeedbackObjects(keys: string[]) {
   if (!keys.length) return
-  const { client, bucket } = storage()
-  await Promise.allSettled(keys.map((key) => client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))))
+  const config = storage()
+  const client = createS3Client(config)
+  await Promise.allSettled(keys.map((key) => client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }))))
 }
 
 export async function prepareFeedbackFiles(
   userId: string, feedbackId: string, { requestId, files }: FeedbackCreateInput,
 ): Promise<PreparedFeedbackFile[]> {
   if (!files.length) return []
-  const { client, bucket } = storage()
+  const config = storage()
+  const { bucket } = config
+  const client = createS3Client(config)
   const prepared: PreparedFeedbackFile[] = []
   const finalKeys: string[] = []
   try {
@@ -118,9 +121,9 @@ export async function prepareFeedbackFiles(
 }
 
 export async function getFeedbackImageUrl(objectKey: string, contentType: FeedbackImageType) {
-  const { client, bucket } = storage()
-  return getSignedUrl(client, new GetObjectCommand({
-    Bucket: bucket, Key: objectKey, ResponseContentType: contentType,
+  const config = storage()
+  return getSignedUrl(createS3SigningClient(config), new GetObjectCommand({
+    Bucket: config.bucket, Key: objectKey, ResponseContentType: contentType,
     ResponseCacheControl: "private, no-store",
   }), { expiresIn: signedTtl })
 }

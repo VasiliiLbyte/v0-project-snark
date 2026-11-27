@@ -1,6 +1,8 @@
 import { StructureView } from "@/components/structure/structure-view"
 import { loadDepartmentsTree } from "@/lib/portal-data/loaders"
 
+export const dynamic = "force-dynamic"
+
 export const metadata = {
   title: "Оргструктура",
 }

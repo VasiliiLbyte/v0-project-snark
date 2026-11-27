@@ -6,7 +6,7 @@ import type { ShopRemarkActor } from "@/lib/shop-remarks/access"
 import { ShopRemarkError } from "@/lib/shop-remarks/policy"
 import { matchesShopRemarkResultFileHeader } from "@/lib/shop-remarks/result-file-format"
 import { getStorageConfig } from "@/lib/storage/config"
-import { createS3Client } from "@/lib/storage/s3-file-storage"
+import { createS3Client, createS3SigningClient } from "@/lib/storage/s3-file-storage"
 import type { ShopRemarkUploadMetadata, UploadedShopRemarkFile } from "@/lib/validators/shop-remark-result-files"
 import {
   SHOP_REMARK_RESULT_FILE_FORMATS,
@@ -28,7 +28,7 @@ function resultFileStorage() {
       config.accessKeyId.startsWith("replace-with-") || config.secretAccessKey.startsWith("replace-with-")) {
     throw new ShopRemarkError("Хранилище вложений замечаний недоступно", 503)
   }
-  return { client: createS3Client(config), bucket: config.bucket }
+  return config
 }
 
 function stagedObjectKey(scope: UploadScope, kind: ShopRemarkResultFileKind, uploadId: string) {
@@ -40,11 +40,11 @@ function stagedObjectKey(scope: UploadScope, kind: ShopRemarkResultFileKind, upl
 }
 
 export async function presignShopRemarkFileUpload(scope: UploadScope, input: ShopRemarkUploadMetadata) {
-  const { client, bucket } = resultFileStorage()
+  const config = resultFileStorage()
   const uploadId = randomUUID()
   const contentType = SHOP_REMARK_RESULT_FILE_FORMATS[input.kind].contentType
-  const uploadUrl = await getSignedUrl(client, new PutObjectCommand({
-    Bucket: bucket,
+  const uploadUrl = await getSignedUrl(createS3SigningClient(config), new PutObjectCommand({
+    Bucket: config.bucket,
     Key: stagedObjectKey(scope, input.kind, uploadId),
     ContentType: contentType,
     ContentLength: input.sizeBytes,
@@ -58,8 +58,8 @@ function removeObjects(client: S3Client, bucket: string, keys: string[]) {
 
 export async function discardShopRemarkFileObjects(keys: string[]): Promise<void> {
   if (keys.length === 0) return
-  const { client, bucket } = resultFileStorage()
-  await removeObjects(client, bucket, keys)
+  const config = resultFileStorage()
+  await removeObjects(createS3Client(config), config.bucket, keys)
 }
 
 export interface PreparedShopRemarkFile extends ShopRemarkFile {
@@ -71,7 +71,9 @@ export async function prepareShopRemarkFiles(
   scope: UploadScope, remarkId: string, files: UploadedShopRemarkFile[],
 ): Promise<PreparedShopRemarkFile[]> {
   if (files.length === 0) return []
-  const { client, bucket } = resultFileStorage()
+  const config = resultFileStorage()
+  const { bucket } = config
+  const client = createS3Client(config)
   const copies = files.map(({ kind, fileName, revision, uploadId }) => {
     const id = randomUUID()
     return {
@@ -125,11 +127,11 @@ export async function prepareShopRemarkFiles(
 }
 
 export async function shopRemarkFileDownloadUrl(file: { objectKey: string; fileName: string; kind: ShopRemarkResultFileKind }) {
-  const { client, bucket } = resultFileStorage()
+  const config = resultFileStorage()
   const format = SHOP_REMARK_RESULT_FILE_FORMATS[file.kind]
   const fileName = encodeURIComponent(file.fileName.toWellFormed()).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)
-  return getSignedUrl(client, new GetObjectCommand({
-    Bucket: bucket,
+  return getSignedUrl(createS3SigningClient(config), new GetObjectCommand({
+    Bucket: config.bucket,
     Key: file.objectKey,
     ResponseContentDisposition: `attachment; filename*=UTF-8''${fileName}`,
     ResponseContentType: format.contentType,

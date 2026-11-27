@@ -1,0 +1,35 @@
+{
+	admin off
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$PORTAL_HOST} {
+	tls /etc/snark/tls/fullchain.pem /etc/snark/tls/privkey.pem
+
+	handle /api/chat/events {
+		reverse_proxy portal:3000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy portal:3000
+	}
+}
+
+https://{$S3_HOST} {
+	tls /etc/snark/tls/fullchain.pem /etc/snark/tls/privkey.pem
+
+	@objects {
+		path /{$S3_BUCKET}/*
+		method GET HEAD PUT OPTIONS
+	}
+	handle @objects {
+		reverse_proxy rustfs:9000
+	}
+	handle {
+		respond 404
+	}
+}
