@@ -141,13 +141,20 @@ test.describe("Задачи конструкторам", () => {
     const { admin, author, engineers } = fixture
     try {
       const config = await admin.newPage()
+      await config.setViewportSize({ width: 375, height: 812 })
       await config.goto("/admin/workspace-tools")
       const settingsForm = config.locator("form").filter({ has: config.getByRole("searchbox", { name: "Поиск постановщика" }) })
       const authorName = (await json<{ items: { id: string; lastName: string; firstName: string }[] }>(await admin.request.get("/api/admin/users"))).items.find(({ id }) => id === fixture.authorIds[0])!
       await settingsForm.getByRole("searchbox", { name: "Поиск постановщика" }).fill(authorName.lastName)
       await settingsForm.getByRole("checkbox", { name: new RegExp(`${authorName.lastName} ${authorName.firstName}`) }).click()
       await settingsForm.getByRole("checkbox", { name: engineers[0].departmentName!, exact: true }).click()
-      await settingsForm.getByRole("button", { name: "Сохранить доступ" }).click()
+      const saveAccess = settingsForm.getByRole("button", { name: "Сохранить доступ" })
+      const quickTools = config.getByRole("button", { name: "Быстрые инструменты" })
+      await saveAccess.scrollIntoViewIfNeeded()
+      await expect(quickTools).toBeInViewport()
+      const [saveBounds, launcherBounds] = await Promise.all([saveAccess.boundingBox(), quickTools.boundingBox()])
+      expect(saveBounds!.x).toBeGreaterThanOrEqual(launcherBounds!.x + launcherBounds!.width)
+      await saveAccess.click()
       await expect(settingsForm.getByRole("status")).toHaveText("Доступ сохранён")
 
       const page = await author.newPage()

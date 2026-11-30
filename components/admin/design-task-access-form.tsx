@@ -74,7 +74,7 @@ export function DesignTaskAccessForm({ initialSettings, people, departments }: {
             </div>
           </fieldset>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col items-end gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
           <Button type="submit" disabled={saving}>{saving ? "Сохраняем…" : "Сохранить доступ"}</Button>
           {saved && <span role="status" className="text-sm text-muted-foreground">Доступ сохранён</span>}
         </div>
