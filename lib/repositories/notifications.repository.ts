@@ -7,6 +7,7 @@ import { getRealtimeBus } from "@/lib/realtime/bus"
 
 export type NotificationType =
   | "task_assigned"
+  | "design_task_update"
   | "mention"
   | "task_comment"
   | "protocol_task"

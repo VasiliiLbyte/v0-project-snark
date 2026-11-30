@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 import { WORKSPACE_TOOL_DEPARTMENT_SCOPES } from "@/lib/workspace/tools"
+import { designTaskStatuses, type DesignTaskEventKind } from "@/types/design-tasks"
 import { feedbackFileKinds, feedbackKinds, feedbackStatuses, type FeedbackImageType } from "@/types/feedback"
 import {
   SHOP_REMARK_CATEGORIES,
@@ -443,6 +444,63 @@ export const taskActivityLog = pgTable(
   },
   (table) => [index("task_activity_log_task_created_idx").on(table.taskId, table.createdAt)]
 )
+
+export const designTaskSettings = pgTable("design_task_settings", {
+  id: text("id").primaryKey(),
+  authorIds: uuid("author_ids").array().notNull(),
+  departmentIds: uuid("department_ids").array().notNull(),
+})
+
+export const designTaskQueues = pgTable("design_task_queues", {
+  assigneeId: uuid("assignee_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  version: integer("version").notNull().default(0),
+})
+
+export const designTaskStatus = pgEnum("design_task_status", designTaskStatuses)
+
+export const designTasks = pgTable("design_tasks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  number: integer("number").generatedAlwaysAsIdentity().unique(),
+  requestId: uuid("request_id").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  dueDate: date("due_date"),
+  authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+  authorName: text("author_name").notNull(),
+  assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+  assigneeName: text("assignee_name").notNull(),
+  status: designTaskStatus("status").notNull().default("assigned"),
+  queuePosition: integer("queue_position"),
+  version: integer("version").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  unique("design_tasks_author_request_key").on(table.authorId, table.requestId),
+  index("design_tasks_assignee_position_idx").on(table.assigneeId, table.queuePosition),
+  index("design_tasks_status_updated_idx").on(table.status, table.updatedAt, table.number),
+])
+
+export const designTaskEvents = pgTable("design_task_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  sequence: integer("sequence").generatedAlwaysAsIdentity(),
+  taskId: uuid("task_id").notNull().references(() => designTasks.id, { onDelete: "cascade" }),
+  requestId: uuid("request_id").notNull(),
+  kind: text("kind").$type<DesignTaskEventKind>().notNull(),
+  actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+  actorName: text("actor_name").notNull(),
+  text: text("text"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  unique("design_task_events_request_key").on(table.taskId, table.requestId),
+  index("design_task_events_task_sequence_idx").on(table.taskId, table.sequence),
+])
+
+export const designTaskFiles = pgTable("design_task_files", {
+  id: uuid("id").primaryKey(),
+  eventId: uuid("event_id").notNull().references(() => designTaskEvents.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  size: integer("size").notNull(),
+  objectKey: text("object_key").notNull(),
+}, (table) => [index("design_task_files_event_idx").on(table.eventId)])
 
 export const chatChannelTypeEnum = pgEnum("chat_channel_type", [
   "direct",

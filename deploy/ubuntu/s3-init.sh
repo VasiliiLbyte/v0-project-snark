@@ -26,7 +26,8 @@ cat > "$RC_CONFIG_DIR/lifecycle.json" <<'JSON'
 {
   "rules": [
     {"id":"shop-remarks-staging","status":"Enabled","prefix":"shop-remarks/staging/","expiration":{"days":1}},
-    {"id":"portal-feedback-staging","status":"Enabled","prefix":"portal-feedback/staging/","expiration":{"days":1}}
+    {"id":"portal-feedback-staging","status":"Enabled","prefix":"portal-feedback/staging/","expiration":{"days":1}},
+    {"id":"design-tasks-staging","status":"Enabled","prefix":"design-tasks/staging/","expiration":{"days":1}}
   ]
 }
 JSON

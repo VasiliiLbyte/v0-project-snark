@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useRealtimeEvents } from "@/hooks/use-realtime-events"
 import { isVisiblePortalLink } from "@/lib/navigation/sections"
+import { DESIGN_TASK_NOTIFICATION_ENTITY, DESIGN_TASKS_PATH } from "@/types/design-tasks"
 import { SHOP_REMARK_NOTIFICATION_ENTITY, SHOP_REMARKS_PATH } from "@/types/shop-remarks"
 
 interface PortalNotification {
@@ -27,6 +28,9 @@ interface PortalNotification {
 }
 
 function entityHref(item: PortalNotification): string | null {
+  if (item.entityType === DESIGN_TASK_NOTIFICATION_ENTITY && item.entityId) {
+    return `${DESIGN_TASKS_PATH}?task=${encodeURIComponent(item.entityId)}`
+  }
   if (item.entityType === "task" && item.entityId && isVisiblePortalLink("/tasks")) return `/tasks/${item.entityId}`
   if (item.entityType === SHOP_REMARK_NOTIFICATION_ENTITY && item.entityId) {
     return `${SHOP_REMARKS_PATH}?remark=${encodeURIComponent(item.entityId)}`
