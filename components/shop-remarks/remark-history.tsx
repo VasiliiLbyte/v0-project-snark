@@ -19,6 +19,12 @@ function eventDetails({ details }: ShopRemarkHistoryItem): string[] {
   if (details.assignee) {
     lines.push(details.previousAssignee ? `${details.previousAssignee} → ${details.assignee}` : details.assignee)
   }
+  if (details.assigneeDepartment) {
+    const previous = details.previousAssigneeDepartment
+    lines.push(previous && previous !== details.assigneeDepartment
+      ? `Подразделение ${previous} → ${details.assigneeDepartment}`
+      : `Подразделение ${details.assigneeDepartment}`)
+  }
   if (details.plannedDate && details.plannedDate !== details.previousPlannedDate) {
     const date = formatShopRemarkDate(details.plannedDate)
     lines.push(details.previousPlannedDate ? `Срок ${formatShopRemarkDate(details.previousPlannedDate)} → ${date}` : `Срок ${date}`)

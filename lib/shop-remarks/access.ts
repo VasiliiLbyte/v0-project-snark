@@ -1,11 +1,12 @@
 import "server-only"
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 import { z } from "zod"
 import { isMockDb } from "@/lib/config/mode"
 import { db } from "@/lib/db/client"
 import { departments, users } from "@/lib/db/schema"
 import { workspaceToolIsAllowed } from "@/lib/workspace/permissions"
-import type { ShopRemarkRole, ShopRemarkTechnologist } from "@/types/shop-remarks"
+import type { ShopRemarkDepartment, ShopRemarkRole, ShopRemarkTechnologist } from "@/types/shop-remarks"
 
 const uuidList = z.array(z.string().uuid()).min(1)
 const pilotConfigSchema = z.object({
@@ -70,9 +71,18 @@ export async function getShopRemarkActor(userId: string): Promise<ShopRemarkActo
 
 export async function listShopRemarkTechnologists(actor: ShopRemarkActor): Promise<ShopRemarkTechnologist[]> {
   if (!actor.roles.includes("coordinator") && !actor.roles.includes("master")) return []
-  const rows = await db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName })
+  const rows = await db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName, departmentId: users.departmentId })
     .from(users)
     .where(actor.eligibleUsers)
     .orderBy(users.lastName, users.firstName)
-  return rows.map((row) => ({ id: row.id, name: shopRemarkPersonName(row.firstName, row.lastName) }))
+  return rows.map((row) => ({ id: row.id, name: shopRemarkPersonName(row.firstName, row.lastName), departmentId: row.departmentId }))
+}
+
+export async function listShopRemarkDepartments(): Promise<ShopRemarkDepartment[]> {
+  const parent = alias(departments, "shop_remark_parent_department")
+  return db.select({ id: departments.id, name: departments.name, parentName: parent.name })
+    .from(departments)
+    .leftJoin(parent, eq(parent.id, departments.parentId))
+    .where(eq(departments.isArchived, false))
+    .orderBy(departments.name, parent.name, departments.id)
 }

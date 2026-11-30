@@ -10,6 +10,7 @@ const remark = {
   registeredById: "master",
   assigneeId: "tech-1",
   assigneeName: "Первый технолог",
+  assigneeDepartmentName: "Цех",
   plannedDate: "2026-11-25",
   handoffDate: null,
   noticeNumber: null,
@@ -29,6 +30,7 @@ describe("пилот замечаний цеха", () => {
   })
 
   it("использует московскую дату и 24-часовой формат и проверяет будущее время поступления", () => {
+    expect(shopRemarkMoscowNow(new Date("2026-11-25T20:59:00Z"))).toEqual({ date: "2026-11-25", time: "23:59" })
     expect(shopRemarkMoscowNow(new Date("2026-11-25T21:01:00Z"))).toEqual({ date: "2026-11-26", time: "00:01" })
     expect(shopRemarkMoscowNow(new Date("2026-11-26T19:15:00Z"))).toEqual({ date: "2026-11-26", time: "22:15" })
     expect(() => assertShopRemarkReceiptTime(now.date, "15:21", now)).toThrow("Время поступления")
@@ -46,11 +48,27 @@ describe("пилот замечаний цеха", () => {
 
   it("возвращает замечание в назначенные при смене технолога и фиксирует прежний срок", () => {
     const input = { action: "assign" as const, version: 3, assigneeId: "tech-2", plannedDate: "2026-11-26", decision: null, reason: null }
-    expect(() => shopRemarkChange(remark, input, now, "Второй технолог")).toThrow("Укажите причину изменения срока")
-    expect(shopRemarkChange(remark, { ...input, reason: "Нужен другой инструмент" }, now, "Второй технолог")).toMatchObject({
-      kind: "reassign", values: { status: "assigned", assigneeId: "tech-2" },
-      details: { previousAssignee: "Первый технолог", previousPlannedDate: "2026-11-25", plannedDate: "2026-11-26" },
+    const assignee = { name: "Второй технолог", departmentId: "technology", departmentName: "ОГТ" }
+    expect(() => shopRemarkChange(remark, input, now, assignee)).toThrow("Укажите причину изменения срока")
+    expect(() => shopRemarkChange(remark, { ...input, assigneeDepartmentId: null }, now, assignee)).toThrow("выбранному подразделению")
+    expect(shopRemarkChange(remark, { ...input, reason: "Нужен другой инструмент" }, now, assignee)).toMatchObject({
+      kind: "reassign", values: { status: "assigned", assigneeId: "tech-2", assigneeDepartmentId: "technology", assigneeDepartmentName: "ОГТ" },
+      details: {
+        previousAssignee: "Первый технолог", previousAssigneeDepartment: "Цех", assigneeDepartment: "ОГТ",
+        previousPlannedDate: "2026-11-25", plannedDate: "2026-11-26",
+      },
     })
+  })
+
+  it("разрешает исправить время поступления, сохраняя дату регистрации", () => {
+    const input = {
+      action: "edit" as const, version: 1, article: "Корпус", category: "cost_reduction" as const,
+      reporter: null, description: "Уточнить расход", receivedTime: "14:30",
+    }
+    expect(() => shopRemarkChange(remark, { ...input, receivedDate: now.date }, now)).toThrow("Дата поступления")
+    const change = shopRemarkChange(remark, { ...input, receivedDate: remark.receivedDate }, now)
+    expect(change.values).toMatchObject({ receivedTime: "14:30", category: "cost_reduction" })
+    expect(change.values).not.toHaveProperty("receivedDate")
   })
 
   it("валидирует дату отработки и хранит передачу отдельно от статуса", () => {

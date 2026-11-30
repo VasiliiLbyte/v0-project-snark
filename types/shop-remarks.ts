@@ -14,6 +14,7 @@ export const SHOP_REMARK_STATUS_LABEL: Record<ShopRemarkStatus, string> = {
 export const SHOP_REMARK_CATEGORIES = [
   "automation", "printing", "technology", "metal_usage", "stamping_tool", "stamping_order",
   "routing", "safety", "engineering_documents", "fixtures", "article_change", "error_proofing", "other",
+  "cost_reduction", "manufacturability", "engineering_documents_update", "engineering_documents_development",
 ] as const
 export type ShopRemarkCategory = (typeof SHOP_REMARK_CATEGORIES)[number]
 
@@ -26,12 +27,18 @@ export const SHOP_REMARK_CATEGORY_LABEL: Record<ShopRemarkCategory, string> = {
   stamping_order: "Порядок штамповки",
   routing: "Маршрут",
   safety: "Безопасность",
-  engineering_documents: "Ошибки в КД",
+  engineering_documents: "Ошибка в КД",
   fixtures: "Оснастка",
   article_change: "Создание или изменение артикула",
   error_proofing: "Защита от ошибок",
   other: "Прочее",
+  cost_reduction: "Снижение себестоимости",
+  manufacturability: "Повышение технологичности",
+  engineering_documents_update: "Обновление КД (выпуск в новом формате)",
+  engineering_documents_development: "Разработка новой КД",
 }
+
+export const SHOP_REMARK_NO_DEPARTMENT_LABEL = "Без подразделения"
 
 export type ShopRemarkRole = "master" | "coordinator" | "technologist"
 export type ShopRemarkAction = "edit" | "assign" | "change_due" | "start" | "resolve" | "reject" | "handoff"
@@ -66,6 +73,8 @@ export interface ShopRemarkFile extends ShopRemarkFileInfo {
 export interface ShopRemarkEventDetails {
   assignee?: string
   previousAssignee?: string | null
+  assigneeDepartment?: string
+  previousAssigneeDepartment?: string | null
   plannedDate?: string
   previousPlannedDate?: string | null
   reason?: string
@@ -110,6 +119,8 @@ export interface ShopRemarkDetail extends ShopRemarkSummary {
   reporter: string | null
   decision: string | null
   assigneeId: string | null
+  assigneeDepartmentId: string | null
+  assigneeDepartmentName: string | null
   resolution: string | null
   registrationFiles: ShopRemarkFile[]
   resultFiles: ShopRemarkFile[]
@@ -123,6 +134,13 @@ export interface ShopRemarkDetail extends ShopRemarkSummary {
 export interface ShopRemarkTechnologist {
   id: string
   name: string
+  departmentId: string | null
+}
+
+export interface ShopRemarkDepartment {
+  id: string
+  name: string
+  parentName: string | null
 }
 
 export interface ShopRemarkList {

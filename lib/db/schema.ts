@@ -615,6 +615,8 @@ export const shopRemarks = pgTable(
     decision: text("decision"),
     assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
     assigneeName: text("assignee_name"),
+    assigneeDepartmentId: uuid("assignee_department_id").references(() => departments.id, { onDelete: "set null" }),
+    assigneeDepartmentName: text("assignee_department_name"),
     plannedDate: date("planned_date"),
     actualDate: date("actual_date"),
     resolution: text("resolution"),

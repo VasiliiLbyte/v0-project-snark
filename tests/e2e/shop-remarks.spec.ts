@@ -4,6 +4,7 @@ import { shopRemarkToday } from "../../lib/shop-remarks/policy"
 import { adminPortalUserCreatedResponseSchema } from "../../lib/validators/portal"
 import type { WorkspaceToolRoleSetting } from "../../lib/workspace/tools"
 import type { AdminDepartmentsResponse, AdminPortalUsersResponse } from "../../types/portal"
+import { SHOP_REMARK_CATEGORY_LABEL, type ShopRemarkTechnologist } from "../../types/shop-remarks"
 import { credentialsFor, e2eBaseURL, loginViaApi } from "./helpers/auth"
 
 const path = "/api/shop-remarks"
@@ -11,8 +12,8 @@ const workspace = "/workspace"
 const register = `${workspace}/shop-remarks`
 const enabled = process.env.SHOP_REMARKS_E2E === "true"
 
-function date(daysAgo = 0) {
-  return shopRemarkToday(new Date(Date.now() - daysAgo * 86400000))
+function date(daysFromToday = 0) {
+  return shopRemarkToday(new Date(Date.now() + daysFromToday * 86400000))
 }
 
 function testConfig() {
@@ -50,7 +51,7 @@ async function openWorkspaceTool(page: Page, duty: string) {
 function createPayload(description: string) {
   return {
     requestId: randomUUID(), article: `Корпус ${randomUUID()}`, reporter: "Иванов Иван Иванович",
-    category: "printing", description, receivedDate: date(2),
+    category: "printing", description,
   }
 }
 
@@ -146,15 +147,21 @@ test.describe("Замечания цеха · пилот", () => {
       expect((await admin.request.patch(`${path}/${id}`, {
         data: { action: "assign", version: 1, assigneeId: unassignedId, plannedDate: date() },
       })).status()).toBe(400)
+      expect((await admin.request.patch(`${path}/${id}`, {
+        data: { action: "assign", version: 1, assigneeId: person.id, assigneeDepartmentId: testConfig().departmentId, plannedDate: date() },
+      })).status()).toBe(400)
+      expect(await detail(admin.request, id)).toMatchObject({ version: 1, assigneeDepartmentName: null })
       for (const data of [
-        { action: "assign", version: 1, assigneeId: person.id, plannedDate: date() },
+        { action: "assign", version: 1, assigneeId: person.id, assigneeDepartmentId: department.id, plannedDate: date() },
         { action: "start", version: 2 },
         { action: "resolve", version: 3, actualDate: date(), resolution: "Замечание устранено" },
         { action: "handoff", version: 4, handoffDate: date(), noticeNumber: "QA-1" },
       ]) {
         expect((await colleague.request.patch(`${path}/${id}`, { data })).status()).toBe(200)
       }
-      expect(await detail(admin.request, id)).toMatchObject({ status: "resolved", noticeNumber: "QA-1" })
+      expect(await detail(admin.request, id)).toMatchObject({
+        status: "resolved", noticeNumber: "QA-1", assigneeDepartmentId: department.id, assigneeDepartmentName: department.name,
+      })
       expect((await unassigned.request.get(`${path}/${id}`)).status()).toBe(403)
 
       await toggle.click()
@@ -191,6 +198,13 @@ test.describe("Замечания цеха · пилот", () => {
       await openWorkspaceTool(unassignedPage, "Назначение исполнителей")
       await expect(unassignedPage.getByRole("button", { name: "Зарегистрировать замечание", exact: true })).toBeVisible()
       expect(await detail(unassigned.request, id)).toMatchObject({ status: "resolved" })
+      const withoutDepartment = await unassigned.request.post(path, { data: createPayload("Назначение без подразделения") })
+      expect(withoutDepartment.status()).toBe(201)
+      const { id: anotherId } = (await withoutDepartment.json()).item
+      expect((await admin.request.patch(`${path}/${anotherId}`, {
+        data: { action: "assign", version: 1, assigneeId: unassignedId, assigneeDepartmentId: null, plannedDate: date() },
+      })).status()).toBe(200)
+      expect(await detail(unassigned.request, anotherId)).toMatchObject({ assigneeDepartmentId: null, assigneeDepartmentName: "Без подразделения" })
     } finally {
       await admin.request.put(settingsPath, { data: previous ?? setting })
       if (unassignedId) await admin.request.delete(`/api/admin/users/${unassignedId}`)
@@ -199,8 +213,8 @@ test.describe("Замечания цеха · пилот", () => {
   })
 
   test("мастер, координатор и исполнитель проводят замечание из ЦРП до результата", async ({ browser }) => {
-    const [master, coordinator, technologist] = await Promise.all([
-      signIn(browser, "master"), signIn(browser, "coordinator"), signIn(browser, "technologist"),
+    const [master, coordinator, technologist, admin] = await Promise.all([
+      signIn(browser, "master"), signIn(browser, "coordinator"), signIn(browser, "technologist"), signIn(browser, "admin"),
     ])
     try {
       const input = createPayload("Не печатается ярлык изделия")
@@ -211,10 +225,13 @@ test.describe("Замечания цеха · пилот", () => {
       await createForm.getByLabel("Артикул или объект").fill(input.article)
       await expect(createForm.getByLabel("Запуск", { exact: true })).toHaveCount(0)
       await expect(createForm.getByLabel("Кто сообщил")).toHaveAttribute("placeholder", "ФИО")
-      await createForm.getByLabel("Дата поступления").fill(input.receivedDate)
+      await expect(createForm.getByLabel("Кто сообщил")).toHaveAccessibleDescription(/ФИО человека, который сообщил/)
+      const receiptDate = createForm.getByLabel("Дата поступления", { exact: true })
+      await expect(receiptDate).toHaveValue(date().split("-").reverse().join("."))
+      await expect(receiptDate).not.toBeEditable()
       const receiptTime = createForm.getByLabel("Время поступления (МСК)", { exact: true })
       await expect(receiptTime).toHaveValue(/^([01]\d|2[0-3]):[0-5]\d$/)
-      await receiptTime.fill("17:40")
+      await receiptTime.fill("00:00")
       await createForm.getByRole("combobox", { name: "Тип замечания" }).click()
       await masterPage.getByRole("option", { name: "Печать заданий" }).click()
       await createForm.getByLabel("Кто сообщил").fill(input.reporter)
@@ -223,8 +240,8 @@ test.describe("Замечания цеха · пилот", () => {
       await expect(masterPage.getByRole("dialog", { name: /^Замечание №/ })).toBeVisible()
       const id = new URL(masterPage.url()).searchParams.get("remark")!
       const saved = await detail(master.request, id)
-      expect(saved).toMatchObject({ receivedDate: input.receivedDate, receivedTime: "17:40" })
-      await expect(masterPage.getByRole("dialog").getByText("17:40 МСК", { exact: true })).toBeVisible()
+      expect(saved).toMatchObject({ receivedDate: date(), receivedTime: "00:00" })
+      await expect(masterPage.getByRole("dialog").getByText("00:00 МСК", { exact: true })).toBeVisible()
       const { number } = saved
 
       const coordinatorPage = await coordinator.newPage()
@@ -233,25 +250,37 @@ test.describe("Замечания цеха · пилот", () => {
       await openNotice(coordinatorPage, `Новое замечание № ${number}(?!\\d)`)
       await expect(coordinatorPage).toHaveURL(new RegExp(`${register}\\?remark=${id}$`))
       await coordinatorPage.getByRole("button", { name: "Назначить исполнителя" }).click()
-      const { technologists } = await (await coordinator.request.get(path)).json()
-      const assignee = technologists.find(({ id: userId }: { id: string }) => userId === testConfig().technologistIds[0])
-      await coordinatorPage.getByRole("combobox", { name: "Исполнитель", exact: true }).click()
+      const { technologists } = await (await coordinator.request.get(path)).json() as { technologists: ShopRemarkTechnologist[] }
+      const assignee = technologists.find(({ id: userId }) => userId === testConfig().technologistIds[0])!
+      const { items: departments } = await (await admin.request.get("/api/admin/departments")).json() as AdminDepartmentsResponse
+      const assignedDepartment = departments.find(({ id: departmentId }) => departmentId === assignee.departmentId)
+      const departmentLabel = assignedDepartment?.parentName ? `${assignedDepartment.name} · ${assignedDepartment.parentName}` : assignedDepartment?.name ?? "Без подразделения"
+      const assigneeChoice = coordinatorPage.getByRole("combobox", { name: "Исполнитель", exact: true })
+      await expect(assigneeChoice).toBeDisabled()
+      await coordinatorPage.getByRole("combobox", { name: "Подразделение назначения", exact: true }).click()
+      await coordinatorPage.getByRole("option", { name: departmentLabel, exact: true }).click()
+      await assigneeChoice.click()
+      for (const other of technologists.filter(({ departmentId }) => departmentId !== assignee.departmentId)) {
+        await expect(coordinatorPage.getByRole("option", { name: other.name, exact: true })).toHaveCount(0)
+      }
       await coordinatorPage.getByRole("option", { name: assignee.name, exact: true }).click()
-      await coordinatorPage.getByLabel("Плановая дата", { exact: true }).fill(date(1))
+      await coordinatorPage.getByLabel("Плановая дата", { exact: true }).fill(date())
       await coordinatorPage.getByLabel("Решение координатора").fill("Проверить настройку печати")
       await coordinatorPage.getByRole("button", { name: "Сохранить назначение" }).click()
       await expect(coordinatorPage.getByRole("dialog").getByText("Назначено", { exact: true })).toBeVisible()
+      expect(await detail(coordinator.request, id)).toMatchObject({
+        assigneeDepartmentId: assignee.departmentId, assigneeDepartmentName: assignedDepartment?.name ?? "Без подразделения",
+      })
 
       const techPage = await technologist.newPage()
       await openWorkspaceTool(techPage, "Отработка замечаний")
-      await techPage.goto(`${register}?scope=overdue`)
       await expect(techPage.getByRole("link", { name: `Открыть замечание № ${number}`, exact: true })).toBeVisible()
       await openNotice(techPage, `Вам назначено замечание № ${number}(?!\\d)`)
       await techPage.getByRole("button", { name: "Взять в работу", exact: true }).click()
       await techPage.getByRole("button", { name: "Завершить отработку" }).click()
       await techPage.getByLabel("Что сделано").fill("Исправлены параметры печати")
       await techPage.getByRole("button", { name: "Завершить", exact: true }).click()
-      await expect(techPage.getByRole("dialog").getByText("С задержкой", { exact: true })).toBeVisible()
+      await expect(techPage.getByRole("dialog").getByText("Отработано", { exact: true }).first()).toBeVisible()
 
       await masterPage.setViewportSize({ width: 375, height: 812 })
       const legacyParams = new URLSearchParams({ scope: "all", q: input.article, remark: id })
@@ -262,7 +291,7 @@ test.describe("Замечания цеха · пилот", () => {
       expect(Object.fromEntries(target.searchParams)).toEqual(Object.fromEntries(legacyParams))
       await masterPage.goto(`${register}?scope=all&q=${encodeURIComponent(input.article)}`)
       const rowLink = masterPage.getByRole("link", { name: `Открыть замечание № ${number}`, exact: true })
-      await expect(rowLink.getByText("17:40 МСК", { exact: true })).toBeVisible()
+      await expect(rowLink.getByText("00:00 МСК", { exact: true })).toBeVisible()
       await rowLink.click()
       const panel = masterPage.getByRole("dialog", { name: `Замечание № ${number}`, exact: true })
       await expect(panel.getByText("Исправлены параметры печати")).toBeVisible()
@@ -276,7 +305,7 @@ test.describe("Замечания цеха · пилот", () => {
       expect(notices.items.filter(({ entityId }: { entityId: string }) => entityId === id).map(({ type }: { type: string }) => type))
         .toEqual(["shop_remark_resolved", "shop_remark_started"])
     } finally {
-      await Promise.all([master.close(), coordinator.close(), technologist.close()])
+      await Promise.all([master.close(), coordinator.close(), technologist.close(), admin.close()])
     }
   })
 
@@ -490,7 +519,7 @@ test.describe("Замечания цеха · пилот", () => {
       await expect(outsiderPage.getByRole("heading", { name: "Недостаточно прав доступа" })).toBeVisible()
       await expect(outsiderPage.getByRole("link", { name: /^Замечания цеха/ })).toHaveCount(0)
 
-      const input = createPayload("Проверить повторную регистрацию")
+      const input = { ...createPayload("Проверить повторную регистрацию"), receivedDate: date(-2) }
       expect((await outsider.request.post(path, { data: input })).status()).toBe(403)
       const duplicate = await Promise.all([master.request.post(path, { data: input }), master.request.post(path, { data: input })])
       expect(duplicate.map((response) => response.status()).sort()).toEqual([200, 201])
@@ -502,17 +531,18 @@ test.describe("Замечания цеха · пилот", () => {
       const list = await (await master.request.get(path, { params: { q: input.article } })).json()
       expect(list.items).toHaveLength(1)
       expect(list.items[0]).not.toHaveProperty("reporter")
+      expect(list.items[0].receivedDate).toBe(date())
       expect((await technologist.request.get(`${path}/${id}`)).status()).toBe(200)
 
       const [first, second] = testConfig().technologistIds
       const patch = (data: object) => coordinator.request.patch(`${path}/${id}`, { data })
-      expect((await patch({ action: "assign", version: 1, assigneeId: first, plannedDate: date(1) })).status()).toBe(200)
+      expect((await patch({ action: "assign", version: 1, assigneeId: first, plannedDate: date() })).status()).toBe(200)
       expect((await technologist.request.patch(`${path}/${id}`, { data: { action: "start", version: 2 } })).status()).toBe(200)
       const race = await Promise.all(["Пересмотр срока", "Проверка оборудования"].map((reason) => (
-        patch({ action: "change_due", version: 3, plannedDate: date(), reason })
+        patch({ action: "change_due", version: 3, plannedDate: date(1), reason })
       )))
       expect(race.map((response) => response.status()).sort()).toEqual([200, 409])
-      expect((await patch({ action: "assign", version: 4, assigneeId: second, plannedDate: date() })).status()).toBe(200)
+      expect((await patch({ action: "assign", version: 4, assigneeId: second, plannedDate: date(1) })).status()).toBe(200)
       expect((await technologist.request.get(`${path}/${id}`)).status()).toBe(200)
       expect((await technologist.request.patch(`${path}/${id}`, { data: { action: "start", version: 5 } })).status()).toBe(403)
       expect((await detail(alternate.request, id)).status).toBe("assigned")
@@ -522,10 +552,55 @@ test.describe("Замечания цеха · пилот", () => {
       expect((await patch({ action: "handoff", version: 7, handoffDate: date(), noticeNumber: "ИИ-2026-07" })).status()).toBe(200)
       const item = await detail(master.request, id)
       expect(item).toMatchObject({ status: "rejected", handoffDate: date(), noticeNumber: "ИИ-2026-07" })
+      expect(item.history.find(({ kind }: { kind: string }) => kind === "reassign").details).toMatchObject({
+        previousAssigneeDepartment: expect.any(String), assigneeDepartment: expect.any(String),
+      })
       expect(item.history.map(({ kind }: { kind: string }) => kind))
         .toEqual(["handoff", "handoff", "reject", "reassign", "change_due", "start", "assign", "create"])
     } finally {
       await Promise.all([master.close(), coordinator.close(), technologist.close(), alternate.close(), outsider.close()])
+    }
+  })
+
+  test("дата защищена в API, новые категории сохраняются и доступны в фильтре", async ({ browser }) => {
+    const master = await signIn(browser, "master")
+    try {
+      const article = `Категории ${randomUUID()}`
+      const categories = ["engineering_documents", "cost_reduction", "manufacturability",
+        "engineering_documents_update", "engineering_documents_development"] as const
+      for (const category of categories) {
+        const input = { ...createPayload("Проверка категорий замечания"), article, category }
+        const response = await master.request.post(path, { data: input })
+        expect(response.status()).toBe(201)
+        const { id } = (await response.json()).item
+        expect(await detail(master.request, id)).toMatchObject({ category, receivedDate: date() })
+
+        if (category === "engineering_documents") {
+          const edit = { action: "edit", version: 1, article, category: "technology", description: input.description }
+          expect((await master.request.patch(`${path}/${id}`, { data: { ...edit, receivedDate: date(-1) } })).status()).toBe(400)
+          expect(await detail(master.request, id)).toMatchObject({ category: "engineering_documents", receivedDate: date(), version: 1 })
+          expect((await master.request.patch(`${path}/${id}`, { data: { ...edit, category: "cost_reduction" } })).status()).toBe(200)
+          expect(await detail(master.request, id)).toMatchObject({ category: "cost_reduction", receivedDate: date(), version: 2 })
+          expect((await master.request.patch(`${path}/${id}`, { data: { ...edit, category, version: 2 } })).status()).toBe(200)
+        }
+        const listed = await (await master.request.get(path, { params: { q: article, category } })).json()
+        expect(listed.items.map((item: { id: string }) => item.id)).toEqual([id])
+      }
+
+      const page = await master.newPage()
+      await page.goto(`${register}?q=${encodeURIComponent(article)}`)
+      await page.getByText("Фильтры", { exact: true }).click()
+      await page.getByRole("combobox", { name: "Тип замечания" }).click()
+      for (const category of categories) {
+        await expect(page.getByRole("option", { name: SHOP_REMARK_CATEGORY_LABEL[category], exact: true })).toBeAttached()
+      }
+      const name = SHOP_REMARK_CATEGORY_LABEL.engineering_documents_development
+      await page.getByRole("option", { name, exact: true }).click()
+      await page.getByRole("button", { name: "Применить фильтры" }).click()
+      await expect(page.getByRole("link", { name: /^Открыть замечание/ })).toHaveCount(1)
+      await expect(page.getByRole("cell", { name, exact: true })).toBeVisible()
+    } finally {
+      await master.close()
     }
   })
 })

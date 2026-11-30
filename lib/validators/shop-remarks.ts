@@ -20,7 +20,7 @@ export const shopRemarkFieldsSchema = z.object({
   reporter: optionalText(150),
   category,
   description: requiredText("Опишите замечание", 4000),
-  receivedDate: date,
+  receivedDate: date.optional(),
   receivedTime: z.string().regex(new RegExp(`^${SHOP_REMARK_TIME_PATTERN}$`), "Укажите время в формате ЧЧ:ММ").nullish(),
 })
 
@@ -36,6 +36,7 @@ export const shopRemarkActionSchema = z.discriminatedUnion("action", [
   shopRemarkFieldsSchema.extend({ action: z.literal("edit"), version }).strict(),
   z.object({
     action: z.literal("assign"), version, assigneeId: shopRemarkIdSchema, plannedDate: date,
+    assigneeDepartmentId: shopRemarkIdSchema.nullish(),
     decision: optionalText(2000), reason: optionalText(2000),
   }).strict(),
   z.object({ action: z.literal("change_due"), version, plannedDate: date, reason }).strict(),

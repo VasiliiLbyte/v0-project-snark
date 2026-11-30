@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto"
 import { and, count, desc, eq, gte, ilike, inArray, lt, lte, or, sql } from "drizzle-orm"
 import { writeAuditLog } from "@/lib/audit/log"
 import { db } from "@/lib/db/client"
-import { auditLogs, shopRemarkEvents, shopRemarkResultFiles, shopRemarks, users } from "@/lib/db/schema"
+import { auditLogs, departments, shopRemarkEvents, shopRemarkResultFiles, shopRemarks, users } from "@/lib/db/schema"
 import { insertNotification, publishNotification, type NotificationType } from "@/lib/repositories/notifications.repository"
 import { listShopRemarkTechnologists, shopRemarkPersonName, type ShopRemarkActor } from "@/lib/shop-remarks/access"
-import { shopRemarkChange } from "@/lib/shop-remarks/changes"
+import { shopRemarkChange, type ShopRemarkAssignee } from "@/lib/shop-remarks/changes"
 import { discardShopRemarkFileObjects, prepareShopRemarkFiles, type PreparedShopRemarkFile } from "@/lib/shop-remarks/file-storage"
 import {
   assertShopRemarkReceiptTime,
@@ -21,6 +21,7 @@ import {
 import type { CreateShopRemarkInput, ShopRemarkActionInput, ShopRemarkListQuery } from "@/lib/validators/shop-remarks"
 import {
   SHOP_REMARK_NOTIFICATION_ENTITY,
+  SHOP_REMARK_NO_DEPARTMENT_LABEL,
   SHOP_REMARK_OPEN_STATUSES,
   type ShopRemarkAction,
   type ShopRemarkDetail,
@@ -173,6 +174,7 @@ export async function getShopRemark(actor: ShopRemarkActor, id: string): Promise
     ...summarize(row, shopRemarkToday()),
     version: row.version, departmentName: actor.departmentName, registeredByName: row.registeredByName,
     reporter: row.reporter, decision: row.decision, assigneeId: row.assigneeId,
+    assigneeDepartmentId: row.assigneeDepartmentId, assigneeDepartmentName: row.assigneeDepartmentName,
     resolution: row.resolution, rejectionReason: row.rejectionReason, handoffDate: row.handoffDate, noticeNumber: row.noticeNumber,
     registrationFiles: files.flatMap(({ stage, file }) => stage === "registration" ? [file] : []),
     resultFiles: files.flatMap(({ stage, file }) => stage === "result" ? [file] : []),
@@ -239,16 +241,16 @@ async function discardUnreferencedFiles(files: PreparedShopRemarkFile[]) {
 
 export async function createShopRemark(actor: ShopRemarkActor, input: CreateShopRemarkInput) {
   assertShopRemarkCanRegister(actor.roles)
-  assertShopRemarkReceiptTime(input.receivedDate, input.receivedTime, shopRemarkMoscowNow())
   const { registrationFiles = [], ...fields } = input
   const lookup = and(eq(shopRemarks.departmentId, actor.departmentId), eq(shopRemarks.registeredById, actor.id),
     eq(shopRemarks.requestId, input.requestId))
   const responseFields = { id: shopRemarks.id, number: shopRemarks.number, version: shopRemarks.version }
   const findExisting = () => db.select(responseFields).from(shopRemarks).where(lookup).then(([row]) => row)
-  if (registrationFiles.length) {
-    const existing = await findExisting()
-    if (existing) return { ...existing, created: false }
-  }
+  const existing = await findExisting()
+  if (existing) return { ...existing, created: false }
+
+  const receivedAt = shopRemarkMoscowNow()
+  assertShopRemarkReceiptTime(receivedAt.date, input.receivedTime, receivedAt)
 
   const id = randomUUID()
   let files: PreparedShopRemarkFile[]
@@ -262,7 +264,7 @@ export async function createShopRemark(actor: ShopRemarkActor, input: CreateShop
 
   const { row, created, notifications } = await db.transaction(async (tx) => {
     const [inserted] = await tx.insert(shopRemarks).values({
-      ...fields, id, departmentId: actor.departmentId, registeredById: actor.id, registeredByName: actor.name,
+      ...fields, receivedDate: receivedAt.date, id, departmentId: actor.departmentId, registeredById: actor.id, registeredByName: actor.name,
     }).onConflictDoNothing({ target: [shopRemarks.departmentId, shopRemarks.registeredById, shopRemarks.requestId] }).returning()
     if (inserted) {
       const attached = await recordShopRemarkFiles(tx, id, "registration", files)
@@ -292,14 +294,27 @@ export async function updateShopRemark(actor: ShopRemarkActor, id: string, input
       .for("update")
     assertShopRemarkAction(actor, current, input.action, input.version)
 
-    let assigneeName: string | undefined
+    let assignment: ShopRemarkAssignee | undefined
     if (input.action === "assign") {
-      const [assignee] = await tx.select({ firstName: users.firstName, lastName: users.lastName }).from(users)
+      const [assignee] = await tx.select({ firstName: users.firstName, lastName: users.lastName, departmentId: users.departmentId }).from(users)
         .where(and(eq(users.id, input.assigneeId), actor.eligibleUsers)).for("share")
-      if (assignee) assigneeName = shopRemarkPersonName(assignee.firstName, assignee.lastName)
+      if (assignee) {
+        let departmentName = SHOP_REMARK_NO_DEPARTMENT_LABEL
+        if (assignee.departmentId) {
+          const [department] = await tx.select({ name: departments.name }).from(departments)
+            .where(and(eq(departments.id, assignee.departmentId), eq(departments.isArchived, false))).for("share")
+          if (!department) throw new ShopRemarkError("Выберите действующее подразделение", 400, "assigneeDepartmentId")
+          departmentName = department.name
+        }
+        assignment = {
+          name: shopRemarkPersonName(assignee.firstName, assignee.lastName),
+          departmentId: assignee.departmentId,
+          departmentName,
+        }
+      }
     }
 
-    const change = shopRemarkChange(current, input, shopRemarkMoscowNow(), assigneeName)
+    const change = shopRemarkChange(current, input, shopRemarkMoscowNow(), assignment)
     const [updated] = await tx.update(shopRemarks).set({ ...change.values, version: current.version + 1 })
       .where(eq(shopRemarks.id, id)).returning()
     const attached = await recordShopRemarkFiles(tx, id, "result", files)

@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { remarkFormValue, type ShopRemarkRequestResult } from "@/lib/shop-remarks/ui"
+import { formatShopRemarkDate, remarkFormValue, type ShopRemarkRequestResult } from "@/lib/shop-remarks/ui"
 import { SHOP_REMARK_CATEGORIES, SHOP_REMARK_CATEGORY_LABEL, SHOP_REMARK_TIME_PATTERN, type ShopRemarkCategory, type ShopRemarkDetail } from "@/types/shop-remarks"
 
 export function RemarkDateField({ id, name, label, value, min, max, required, onChange }: {
@@ -49,7 +49,12 @@ export function RemarkFields({ prefix, today, defaultReceivedTime, remark }: {
         <Input id={`${prefix}-article`} name="article" defaultValue={remark?.article} maxLength={200} required className="bg-card" />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <RemarkDateField id={`${prefix}-received`} name="receivedDate" label="Дата поступления" value={remark?.receivedDate ?? today} max={today} required />
+        <div className="grid gap-2">
+          <Label htmlFor={`${prefix}-received`}>Дата поступления</Label>
+          <Input id={`${prefix}-received`} value={formatShopRemarkDate(remark?.receivedDate ?? today)} readOnly
+            aria-describedby={!remark ? `${prefix}-received-hint` : undefined} className="bg-muted tabular-nums" />
+          {!remark && <p id={`${prefix}-received-hint`} className="text-xs text-muted-foreground">Фиксируется при регистрации по Москве.</p>}
+        </div>
         <div className="grid gap-2">
           <Label htmlFor={`${prefix}-received-time`}>Время поступления (МСК)</Label>
           <Input id={`${prefix}-received-time`} name="receivedTime" type="text" className="bg-card tabular-nums"
@@ -62,7 +67,10 @@ export function RemarkFields({ prefix, today, defaultReceivedTime, remark }: {
         <div className="grid gap-2">
           <Label htmlFor={`${prefix}-reporter`}>Кто сообщил</Label>
           <Input id={`${prefix}-reporter`} name="reporter" placeholder="ФИО"
-            defaultValue={remark?.reporter ?? undefined} maxLength={150} className="bg-card" />
+            aria-describedby={`${prefix}-reporter-hint`} defaultValue={remark?.reporter ?? undefined} maxLength={150} className="bg-card" />
+          <p id={`${prefix}-reporter-hint`} className="text-xs text-muted-foreground">
+            Укажите ФИО человека, который сообщил о замечании, если оно известно. Кто зарегистрировал запись, портал зафиксирует автоматически.
+          </p>
         </div>
       </div>
       <div className="grid gap-2">
@@ -77,7 +85,7 @@ export function RemarkFields({ prefix, today, defaultReceivedTime, remark }: {
 export function readRemarkFields(form: FormData) {
   return {
     article: remarkFormValue(form, "article"), reporter: remarkFormValue(form, "reporter"),
-    category: remarkFormValue(form, "category"), description: remarkFormValue(form, "description"), receivedDate: remarkFormValue(form, "receivedDate"),
+    category: remarkFormValue(form, "category"), description: remarkFormValue(form, "description"),
     receivedTime: remarkFormValue(form, "receivedTime") || null,
   }
 }

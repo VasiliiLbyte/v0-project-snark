@@ -10,7 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { remarkFormValue, submitRemarkRequest, type ShopRemarkRequestResult } from "@/lib/shop-remarks/ui"
 import { uploadRemarkFiles } from "@/lib/shop-remarks/upload-files"
-import type { ShopRemarkAction, ShopRemarkDetail, ShopRemarkTechnologist } from "@/types/shop-remarks"
+import { SHOP_REMARK_NO_DEPARTMENT_LABEL, type ShopRemarkAction, type ShopRemarkDepartment, type ShopRemarkDetail, type ShopRemarkTechnologist } from "@/types/shop-remarks"
+
+const noDepartment = "no-department"
 
 const submitLabels: Record<ShopRemarkAction, string> = {
   edit: "Сохранить исправления",
@@ -26,7 +28,13 @@ function actionFields(action: ShopRemarkAction, form: FormData) {
   const get = (field: string) => remarkFormValue(form, field)
   switch (action) {
     case "edit": return readRemarkFields(form)
-    case "assign": return { assigneeId: get("assigneeId"), plannedDate: get("plannedDate"), decision: get("decision"), reason: get("reason") }
+    case "assign": {
+      const department = get("assigneeDepartmentId")
+      return {
+        assigneeDepartmentId: department === noDepartment ? null : department,
+        assigneeId: get("assigneeId"), plannedDate: get("plannedDate"), decision: get("decision"), reason: get("reason"),
+      }
+    }
     case "change_due": return { plannedDate: get("plannedDate"), reason: get("reason") }
     case "start": return {}
     case "resolve": return { actualDate: get("actualDate"), resolution: get("resolution") }
@@ -42,19 +50,23 @@ function ReasonField({ label = "Причина" }: { label?: string }) {
   </div>
 }
 
-export function RemarkActionForm({ action, remark, technologists, today, refreshing, onRefresh, onSaved, onCancel }: {
-  action: ShopRemarkAction; remark: ShopRemarkDetail; technologists: ShopRemarkTechnologist[]; today: string;
+export function RemarkActionForm({ action, remark, technologists, departments, today, refreshing, onRefresh, onSaved, onCancel }: {
+  action: ShopRemarkAction; remark: ShopRemarkDetail; technologists: ShopRemarkTechnologist[]; departments: ShopRemarkDepartment[]; today: string;
   refreshing: boolean; onRefresh: () => void; onSaved: () => void; onCancel?: () => void;
 }) {
   const [plannedDate, setPlannedDate] = useState(remark.plannedDate ?? today)
+  const [department, setDepartment] = useState("")
+  const [assignee, setAssignee] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<Extract<ShopRemarkRequestResult, { ok: false }> & { version: number } | null>(null)
   const isStale = error?.status === 409 && error.version === remark.version
-  const candidates = technologists.filter(({ id }) => id !== remark.assigneeId)
+  const available = technologists.filter(({ id }) => id !== remark.assigneeId)
+  const candidates = available.filter(({ departmentId }) => (departmentId ?? noDepartment) === department)
+  const assignmentIncomplete = action === "assign" && !candidates.some(({ id }) => id === assignee)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saving || refreshing || isStale) return
+    if (saving || refreshing || isStale || assignmentIncomplete) return
     const form = new FormData(event.currentTarget)
     setError(null)
     setSaving(true)
@@ -82,12 +94,32 @@ export function RemarkActionForm({ action, remark, technologists, today, refresh
     <form onSubmit={submit} className="grid gap-4">
       {action === "edit" && <RemarkFields prefix="edit-remark" today={today} remark={remark} />}
 
-      {action === "assign" && (candidates.length > 0 ? (
+      {action === "assign" && (
         <div className="grid gap-4">
           <div className="grid gap-2">
+            <Label htmlFor="remark-assignee-department">Подразделение назначения</Label>
+            <Select name="assigneeDepartmentId" value={department} required onValueChange={(value) => {
+              setDepartment(value)
+              setAssignee("")
+            }}>
+              <SelectTrigger id="remark-assignee-department" className="w-full bg-card"><SelectValue placeholder="Выберите подразделение" /></SelectTrigger>
+              <SelectContent>
+                {departments.map(({ id, name, parentName }) => (
+                  <SelectItem key={id} value={id}>{parentName ? `${name} · ${parentName}` : name}</SelectItem>
+                ))}
+                {available.some(({ departmentId }) => departmentId === null) && (
+                  <SelectItem value={noDepartment}>{SHOP_REMARK_NO_DEPARTMENT_LABEL}</SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+            {department && candidates.length === 0 && <p role="status" className="text-sm text-muted-foreground">
+              В этом подразделении нет доступных исполнителей. Выберите другое подразделение.
+            </p>}
+          </div>
+          <div className="grid gap-2">
             <Label htmlFor="remark-assignee">Исполнитель</Label>
-            <Select name="assigneeId" required>
-              <SelectTrigger id="remark-assignee" className="w-full bg-card"><SelectValue placeholder="Выберите исполнителя" /></SelectTrigger>
+            <Select name="assigneeId" value={assignee} onValueChange={setAssignee} disabled={candidates.length === 0} required>
+              <SelectTrigger id="remark-assignee" className="w-full bg-card"><SelectValue placeholder={department ? "Выберите исполнителя" : "Сначала выберите подразделение"} /></SelectTrigger>
               <SelectContent>{candidates.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}</SelectContent>
             </Select>
           </div>
@@ -99,7 +131,7 @@ export function RemarkActionForm({ action, remark, technologists, today, refresh
             <Textarea id="remark-decision" name="decision" defaultValue={remark.decision ?? undefined} maxLength={2000} className="bg-card" />
           </div>
         </div>
-      ) : <p className="text-sm">В списке пилота нет доступных исполнителей.</p>)}
+      )}
 
       {action === "change_due" && <>
         <RemarkDateField id="remark-new-due" name="plannedDate" label="Новая плановая дата" value={remark.plannedDate ?? today}
@@ -129,7 +161,7 @@ export function RemarkActionForm({ action, remark, technologists, today, refresh
 
       {error && (error.status !== 409 || isStale) && <RemarkFormError result={error} />}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={saving || refreshing || isStale || (action === "assign" && candidates.length === 0)}>
+        <Button type="submit" disabled={saving || refreshing || isStale || assignmentIncomplete}>
           {saving ? "Сохраняем…" : submitLabels[action]}
         </Button>
         {isStale && <Button type="button" variant="outline" disabled={refreshing} onClick={onRefresh}>Обновить карточку</Button>}

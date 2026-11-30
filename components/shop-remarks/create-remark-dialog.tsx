@@ -38,8 +38,11 @@ export function CreateRemarkDialog({ query, today }: { query: ShopRemarkListQuer
       setError(uploaded)
       return
     }
+    const fields = readRemarkFields(form)
+    const submittedAt = shopRemarkMoscowNow()
+    const receivedTime = draft.date !== submittedAt.date && fields.receivedTime === draft.time ? submittedAt.time : fields.receivedTime
     const result = await submitRemarkRequest("/api/shop-remarks", "POST", {
-      ...readRemarkFields(form), requestId: draft.requestId,
+      ...fields, receivedTime, requestId: draft.requestId,
       ...(uploaded.item.length ? { registrationFiles: uploaded.item } : {}),
     })
     setSaving(false)

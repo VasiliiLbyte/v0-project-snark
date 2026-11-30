@@ -7,7 +7,7 @@ import { RemarkRegister } from "@/components/shop-remarks/remark-register"
 import { getServerSession } from "@/lib/auth/server-session"
 import { WORKSPACE_LABEL, WORKSPACE_PATH } from "@/lib/navigation/sections"
 import { getShopRemark, listShopRemarks } from "@/lib/repositories/shop-remarks.repository"
-import { getShopRemarkActor } from "@/lib/shop-remarks/access"
+import { getShopRemarkActor, listShopRemarkDepartments } from "@/lib/shop-remarks/access"
 import { shopRemarkToday } from "@/lib/shop-remarks/policy"
 import { shopRemarksHref } from "@/lib/shop-remarks/ui"
 import { shopRemarkIdSchema, shopRemarkListQuerySchema } from "@/lib/validators/shop-remarks"
@@ -31,6 +31,7 @@ export default async function ShopRemarksPage({ searchParams }: {
     listShopRemarks(actor, query),
     parsedId.success ? getShopRemark(actor, parsedId.data) : null,
   ])
+  const departments = detail?.actions.includes("assign") ? await listShopRemarkDepartments() : []
   const today = shopRemarkToday()
   const registerQuery = { ...query, page: list.page }
 
@@ -52,7 +53,7 @@ export default async function ShopRemarksPage({ searchParams }: {
       <RemarkRegister list={list} query={registerQuery}
         queryError={parsedQuery.success ? undefined : "Не удалось применить параметры поиска. Показаны открытые замечания."} />
       <RemarkDetailPanel key={parsedId.success ? parsedId.data : "register"} opened={remark !== undefined}
-        item={detail} registerHref={shopRemarksHref(registerQuery)} today={today} technologists={list.technologists} />
+        item={detail} registerHref={shopRemarksHref(registerQuery)} today={today} technologists={list.technologists} departments={departments} />
     </div>
   )
 }
