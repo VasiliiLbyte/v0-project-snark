@@ -212,6 +212,54 @@ test.describe("Замечания цеха · пилот", () => {
     }
   })
 
+  test("форма регистрации сохраняет выравнивание и доступность кнопок на разных экранах", async ({ browser }) => {
+    const master = await signIn(browser, "master")
+    try {
+      const page = await master.newPage()
+      for (const viewport of [{ width: 1920, height: 1080 }, { width: 1512, height: 859 }, { width: 375, height: 812 }]) {
+        await page.setViewportSize(viewport)
+        await page.goto(register)
+        await page.getByRole("button", { name: "Зарегистрировать замечание", exact: true }).click()
+        const dialog = page.getByRole("dialog", { name: "Новое замечание", exact: true })
+        const date = dialog.getByLabel("Дата поступления", { exact: true })
+        const time = dialog.getByLabel("Время поступления (МСК)", { exact: true })
+        const category = dialog.getByRole("combobox", { name: "Тип замечания" })
+        const reporter = dialog.getByLabel("Кто сообщил", { exact: true })
+
+        await expect(dialog).toBeInViewport({ ratio: 0.99 })
+        await expect(dialog.getByText(/Фиксируется при регистрации|Укажите ФИО человека/)).toHaveCount(0)
+        await expect(date).not.toBeEditable()
+        await category.click()
+        await page.getByRole("option", { name: SHOP_REMARK_CATEGORY_LABEL.engineering_documents_update, exact: true }).click()
+        expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+
+        const mobile = viewport.width === 375
+        for (const [first, second] of [[date, time], [category, reporter]]) {
+          const firstBounds = (await first.boundingBox())!
+          const secondBounds = (await second.boundingBox())!
+          if (mobile) {
+            expect(secondBounds.x).toBeCloseTo(firstBounds.x, 0)
+            expect(secondBounds.y).toBeGreaterThanOrEqual(firstBounds.y + firstBounds.height)
+          } else {
+            expect(secondBounds.y).toBeCloseTo(firstBounds.y, 0)
+            expect(secondBounds.x).toBeGreaterThanOrEqual(firstBounds.x + firstBounds.width)
+          }
+        }
+
+        const submit = dialog.getByRole("button", { name: "Зарегистрировать", exact: true })
+        const cancel = dialog.getByRole("button", { name: "Отмена", exact: true })
+        if (mobile) await submit.scrollIntoViewIfNeeded()
+        await expect(submit).toBeInViewport({ ratio: 0.99 })
+        await expect(cancel).toBeInViewport({ ratio: 0.99 })
+        await submit.click({ trial: true })
+        await cancel.click()
+        await expect(dialog).toBeHidden()
+      }
+    } finally {
+      await master.close()
+    }
+  })
+
   test("мастер, координатор и исполнитель проводят замечание из ЦРП до результата", async ({ browser }) => {
     const [master, coordinator, technologist, admin] = await Promise.all([
       signIn(browser, "master"), signIn(browser, "coordinator"), signIn(browser, "technologist"), signIn(browser, "admin"),
