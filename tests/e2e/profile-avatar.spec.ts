@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test"
 import sharp from "sharp"
 import { credentialsFor, loginViaApi } from "./helpers/auth"
 
-for (const width of [1280, 375]) {
+for (const width of [1920, 1280, 375]) {
   test(`фото целиком в редакторе, круглый аватар после применения (${width}px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 812 })
+    await page.setViewportSize({ width, height: width === 1920 ? 1080 : 812 })
     await loginViaApi(page.context(), credentialsFor("department_head"))
     await page.goto("/profile")
     await page.getByRole("button", { name: "Редактировать", exact: true }).click()
@@ -52,6 +52,20 @@ for (const width of [1280, 375]) {
       }
     })
     expect(avatar).toEqual({ type: "image/png", size: 512, corner: 0, center: 255 })
+
+    if (process.env.PROFILE_AVATAR_SAVE_E2E !== "true") return
+    const headerPhoto = page.getByRole("banner").getByRole("img", { name: /^Фото/ })
+    const previous = await headerPhoto.count() ? await headerPhoto.getAttribute("src") : null
+    await profile.getByRole("button", { name: "Сохранить", exact: true }).click()
+    await expect(profile).toBeHidden()
+    await expect(headerPhoto).toBeVisible()
+    await expect.poll(() => headerPhoto.getAttribute("src")).not.toBe(previous)
+    const saved = await headerPhoto.getAttribute("src")
+    await page.goto("/dashboard")
+    await expect(headerPhoto).toHaveAttribute("src", saved!)
+    await expect.poll(() => headerPhoto.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    await expect(page.locator("main time").filter({ hasText: /МСК/ })).toHaveText(/\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} МСК/)
+    expect(await page.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   })
 }
 

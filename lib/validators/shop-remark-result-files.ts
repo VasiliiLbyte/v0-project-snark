@@ -1,6 +1,6 @@
 import { z } from "zod"
 import {
-  SHOP_REMARK_RESULT_FILE_FORMATS,
+  shopRemarkFileType,
   SHOP_REMARK_RESULT_FILE_KINDS,
   SHOP_REMARK_RESULT_FILE_MAX_BYTES,
   type ShopRemarkResultFileKind,
@@ -16,11 +16,10 @@ const identity = z.object({
 })
 
 function matchesExtension({ kind, fileName }: { kind: ShopRemarkResultFileKind; fileName: string }) {
-  const extension = fileName.toLowerCase().split(".").pop()
-  return fileName.includes(".") && !!extension && SHOP_REMARK_RESULT_FILE_FORMATS[kind].extensions.includes(extension)
+  return shopRemarkFileType(kind, fileName) !== null
 }
 
-const formatIssue = { path: ["fileName"], message: "Для КД выберите PDF, для модели — STEP или STP" }
+const formatIssue = { path: ["fileName"], message: "Для КД выберите PDF, JPG/JPEG или PNG, для модели — STEP или STP" }
 
 const uploadMetadata = identity.extend({
   sizeBytes: z.number().int().positive().max(SHOP_REMARK_RESULT_FILE_MAX_BYTES, "Размер файла не должен превышать 50 МБ"),
@@ -43,7 +42,7 @@ const uploadedResultFile = identity.extend({
 
 export const shopRemarkFilesSchema = z.array(uploadedResultFile).max(2).refine(
   (files) => new Set(files.map(({ kind }) => kind)).size === files.length,
-  "Можно приложить по одному файлу КД и модели",
+  "Можно приложить один файл КД и одну модель. Оба файла необязательны",
 )
 
 export type ShopRemarkUploadMetadata = z.output<typeof shopRemarkUploadMetadataSchema>

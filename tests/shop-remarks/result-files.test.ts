@@ -25,6 +25,15 @@ describe("вложения результата отработки", () => {
     expect(shopRemarkRegistrationUploadSchema.safeParse({ kind: "model", fileName: model.fileName, requestId: uploadId, sizeBytes: 100 }).success).toBe(true)
   })
 
+  it("принимает JPEG и PNG как единственный файл КД при регистрации и завершении", () => {
+    for (const fileName of ["Чертёж.JPG", "Чертёж.jpeg", "Чертёж.PNG"]) {
+      const file = { ...drawing, fileName }
+      expect(shopRemarkRegistrationUploadSchema.safeParse({ kind: "drawing", fileName, requestId: uploadId, sizeBytes: 100 }).success).toBe(true)
+      expect(shopRemarkActionSchema.safeParse({ ...resolve, resultFiles: [file] }).success).toBe(true)
+      expect(shopRemarkFilesSchema.safeParse([{ ...file, kind: "model" }]).success).toBe(false)
+    }
+  })
+
   it("проверяет расширение, безопасное имя и лимит 50 МБ", () => {
     const model = { kind: "model", fileName: "Bracket.STP", sizeBytes: SHOP_REMARK_RESULT_FILE_MAX_BYTES, version: 3 }
     expect(shopRemarkResultUploadSchema.safeParse(model).success).toBe(true)

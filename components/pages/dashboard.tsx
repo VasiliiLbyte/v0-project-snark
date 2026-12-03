@@ -1,12 +1,15 @@
+import { DashboardClock } from "@/components/dashboard-clock"
 import Link from "next/link"
 import { ArrowRight, Pin } from "lucide-react"
 import { EmployeeAvatar } from "@/components/employees/employee-avatar"
+import { FeedbackPreview } from "@/components/feedback/feedback-preview"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { WorkspaceActiveCount } from "@/components/workspace/workspace-active-count"
 import { WORKSPACE_LABEL, WORKSPACE_PATH } from "@/lib/navigation/sections"
 import { employeeStatusDotColor, employeeStatusLabel } from "@/lib/portal-data/presence-ui"
 import type { WorkspaceTool } from "@/lib/workspace/catalog"
+import type { FeedbackPreviewItem } from "@/types/feedback"
 import type { Employee, NewsListItem } from "@/types/portal"
 
 type Colleague = Pick<Employee, "userId" | "name" | "department" | "avatar" | "avatarUrl" | "status">
@@ -16,14 +19,18 @@ const newsDateFormatter = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", year: "numeric",
 })
 
-export function Dashboard({ news, colleagues, tools }: {
+export function Dashboard({ news, colleagues, tools, activeFeedback }: {
   news: RecentNews[]
   colleagues: Colleague[]
   tools: WorkspaceTool[]
+  activeFeedback: FeedbackPreviewItem[] | null
 }) {
   return (
     <div className="mx-auto w-full max-w-[96rem] space-y-6 pb-6">
-      <h1 className="text-3xl leading-tight text-primary sm:text-4xl">Главная</h1>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h1 className="text-3xl leading-tight text-primary sm:text-4xl">Главная</h1>
+        <DashboardClock />
+      </div>
 
       <div className="grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <h2 id="dashboard-workspace" className="text-xl lg:col-span-2">
@@ -58,6 +65,8 @@ export function Dashboard({ news, colleagues, tools }: {
               </ul>
             ) : <p className="rounded-lg border bg-card p-4 text-sm text-foreground/75">Инструменты пока не назначены.</p>}
           </section>
+
+          {activeFeedback && <FeedbackPreview items={activeFeedback} />}
 
           <section aria-labelledby="dashboard-news">
             <Card className="gap-0 overflow-hidden py-0">

@@ -9,7 +9,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { USER_ROLE_LABELS } from "@/lib/auth/roles"
 import {
-  WORKSPACE_TOOL_DEPARTMENT_SCOPES, WORKSPACE_TOOL_IDS, WORKSPACE_TOOLS,
+  WORKSPACE_TOOL_DEPARTMENT_SCOPES, WORKSPACE_TOOLS,
   type WorkspaceToolDepartmentScope, type WorkspaceToolRoleSetting,
 } from "@/lib/workspace/tools"
 import type { AdminDepartmentItem } from "@/types/portal"
@@ -89,7 +89,7 @@ function WorkspaceToolRoleForm({ setting, departments }: {
                     setDepartmentIds((current) => checked === true ? [...current, id] : current.filter((value) => value !== id))
                     setMessage("")
                   }} />
-                  <span>{name}{parentName && <span className="text-muted-foreground"> · {parentName}</span>}</span>
+                  <span className="min-w-0 wrap-anywhere">{name}{parentName && <span className="text-muted-foreground"> · {parentName}</span>}</span>
                 </label>
               ))}
             </div>
@@ -100,7 +100,7 @@ function WorkspaceToolRoleForm({ setting, departments }: {
         )}
         <p className="text-muted-foreground">Руководители с доступом могут работать со всеми замечаниями в общем реестре.</p>
       </fieldset>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col items-end gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
         <Button type="submit" disabled={saving || (enabled && selected && departmentIds.length === 0)}>Сохранить</Button>
         <span role="status" className="text-muted-foreground">{message}</span>
       </div>
@@ -114,24 +114,19 @@ export function WorkspaceToolSettings({ initialSettings, departments }: {
   departments: Department[]
 }) {
   return (
-    <div className="space-y-4">
-      {WORKSPACE_TOOL_IDS.map((toolId) => (
-        <Card key={toolId} className="gap-3 p-4 sm:p-6">
-          <h2 className="text-lg font-semibold text-card-foreground">{WORKSPACE_TOOLS[toolId].title}</h2>
-          <ul className="divide-y rounded-lg border">
-            {initialSettings.filter((setting) => setting.toolId === toolId).map((setting) => (
-              <li key={setting.role}>
-                {setting.role === "admin" ? (
-                  <div className="flex min-h-14 items-center justify-between gap-3 px-3 py-2 text-sm">
-                    <span>{USER_ROLE_LABELS.admin}</span>
-                    <Badge variant="outline">Всегда доступен</Badge>
-                  </div>
-                ) : <WorkspaceToolRoleForm setting={setting} departments={departments} />}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ))}
-    </div>
+    <Card className="p-4 sm:p-6">
+      <ul className="divide-y rounded-lg border">
+        {initialSettings.map((setting) => (
+          <li key={setting.role}>
+            {setting.role === "admin" ? (
+              <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                <span>{USER_ROLE_LABELS.admin}</span>
+                <Badge variant="outline">Всегда доступен</Badge>
+              </div>
+            ) : <WorkspaceToolRoleForm setting={setting} departments={departments} />}
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }

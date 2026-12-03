@@ -143,6 +143,13 @@ test.describe("Задачи конструкторам", () => {
       const config = await admin.newPage()
       await config.setViewportSize({ width: 375, height: 812 })
       await config.goto("/admin/workspace-tools")
+      const toolLink = config.getByRole("link", { name: "Задачи конструкторам", exact: true })
+      await expect(toolLink).toBeVisible()
+      await expect(config.getByRole("searchbox", { name: "Поиск постановщика" })).toHaveCount(0)
+      await toolLink.press("Enter")
+      await expect(config).toHaveURL(/\/admin\/workspace-tools\/design-tasks$/)
+      await expect(config.getByRole("heading", { name: "Задачи конструкторам", level: 1 })).toBeVisible()
+      await expect(config.getByRole("switch", { name: /Замечания цеха/ })).toHaveCount(0)
       const settingsForm = config.locator("form").filter({ has: config.getByRole("searchbox", { name: "Поиск постановщика" }) })
       const authorName = (await json<{ items: { id: string; lastName: string; firstName: string }[] }>(await admin.request.get("/api/admin/users"))).items.find(({ id }) => id === fixture.authorIds[0])!
       await settingsForm.getByRole("searchbox", { name: "Поиск постановщика" }).fill(authorName.lastName)
@@ -156,6 +163,9 @@ test.describe("Задачи конструкторам", () => {
       expect(saveBounds!.x).toBeGreaterThanOrEqual(launcherBounds!.x + launcherBounds!.width)
       await saveAccess.click()
       await expect(settingsForm.getByRole("status")).toHaveText("Доступ сохранён")
+      await config.getByRole("link", { name: "Инструменты по ролям", exact: true }).click()
+      await expect(config).toHaveURL(/\/admin\/workspace-tools$/)
+      await expect(toolLink).toBeVisible()
 
       const page = await author.newPage()
       await page.goto("/workspace")

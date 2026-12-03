@@ -33,7 +33,7 @@ describe("Home smoke", () => {
     ])
     render(<Dashboard news={news.items} colleagues={colleagues.employees.slice(0, 2)} tools={[
       { title: "Замечания цеха", href: "/workspace/shop-remarks", context: "Цех", duties: [], activeCount: 2 },
-    ]} />)
+    ]} activeFeedback={null} />)
 
     expect(screen.getByRole("heading", { name: "Главная" })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Последние новости" })).toBeInTheDocument()
@@ -41,7 +41,15 @@ describe("Home smoke", () => {
     expect(screen.getAllByText("В офисе")).toHaveLength(2)
     expect(screen.getByRole("link", { name: "Справочник" })).toHaveAttribute("href", "/contacts")
     expect(screen.getByRole("link", { name: /Замечания цеха 2 активные задачи/ })).toBeInTheDocument()
+    expect(screen.queryByRole("region", { name: "Замечания и предложения" })).not.toBeInTheDocument()
     expect(screen.queryByText("Штат по отделам")).not.toBeInTheDocument()
+  })
+
+  it("keeps the feedback register link when there are no active items", () => {
+    render(<Dashboard news={[]} colleagues={[]} tools={[]} activeFeedback={[]} />)
+
+    expect(screen.getByText("Активных обращений нет.")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Все обращения" })).toHaveAttribute("href", "/admin/feedback")
   })
 
   it("renders employee directory", async () => {

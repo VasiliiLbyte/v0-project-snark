@@ -1,3 +1,4 @@
+import sharp from "sharp"
 import { randomUUID } from "node:crypto"
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test"
 import { shopRemarkToday } from "../../lib/shop-remarks/policy"
@@ -113,6 +114,12 @@ test.describe("Замечания цеха · пилот", () => {
       await administration.goto("/admin")
       await administration.getByRole("link", { name: "Настроить доступ" }).click()
       await expect(administration.getByRole("heading", { name: "Инструменты по ролям" })).toBeVisible()
+      await expect(administration.getByRole("link", { name: "Задачи конструкторам", exact: true })).toBeVisible()
+      await expect(administration.getByRole("switch", { name: /Замечания цеха/ })).toHaveCount(0)
+      await administration.getByRole("link", { name: "Замечания цеха", exact: true }).click()
+      await expect(administration).toHaveURL(/\/admin\/workspace-tools\/shop-remarks$/)
+      await expect(administration.getByRole("heading", { name: "Замечания цеха", level: 1 })).toBeVisible()
+      await expect(administration.getByRole("searchbox", { name: "Поиск постановщика" })).toHaveCount(0)
       await expect(administration.getByText("Всегда доступен", { exact: true })).toBeVisible()
 
       const toggle = administration.getByRole("switch", { name: /Замечания цеха.*Руководитель отдела/ })
@@ -449,6 +456,51 @@ test.describe("Замечания цеха · пилот", () => {
     }
   })
 
+  for (const width of [1920, 375]) {
+    test(`регистрация без модели, с JPEG, PNG и без вложений (${width}px)`, async ({ browser }) => {
+      test.skip(process.env.SHOP_REMARKS_S3_E2E !== "true", "Нужен отдельный тестовый бакет S3")
+      const master = await signIn(browser, "master")
+      try {
+        const page = await master.newPage()
+        await page.setViewportSize({ width, height: width === 375 ? 812 : 1080 })
+        const image = sharp({ create: { width: 80, height: 60, channels: 3, background: "white" } })
+        for (const attachment of [
+          { name: "Чертёж.JPG", mimeType: "image/jpeg", buffer: await image.jpeg().toBuffer() },
+          { name: "Чертёж.png", mimeType: "image/png", buffer: await image.png().toBuffer() },
+          null,
+        ]) {
+          await page.goto(register)
+          await page.getByRole("button", { name: "Зарегистрировать замечание", exact: true }).click()
+          const form = page.getByRole("dialog", { name: "Новое замечание" })
+          await form.getByLabel("Артикул или объект").fill(randomUUID())
+          await form.getByLabel("Описание замечания").fill("Проверка регистрации без модели")
+          await form.getByRole("combobox", { name: "Тип замечания" }).click()
+          await page.getByRole("option", { name: "Печать заданий" }).click()
+          if (attachment) {
+            await form.getByLabel("КД в PDF").setInputFiles(attachment)
+            await form.getByLabel("Ревизия КД").fill("А")
+          }
+          await expect(form.getByLabel("Ревизия модели")).toBeDisabled()
+          expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+          const created = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === "POST")
+          await form.getByRole("button", { name: "Зарегистрировать", exact: true }).click()
+          const response = await created
+          expect(response.status()).toBe(201)
+          const { id } = (await response.json()).item
+          const { registrationFiles } = await detail(master.request, id)
+          expect(registrationFiles).toHaveLength(attachment ? 1 : 0)
+          if (attachment) {
+            const download = await master.request.get(`${path}/${id}/files/${registrationFiles[0].id}/download`)
+            expect(download.headers()["content-type"]).toBe(attachment.mimeType)
+            expect(await download.body()).toEqual(attachment.buffer)
+          }
+        }
+      } finally {
+        await master.close()
+      }
+    })
+  }
+
   test("исходные КД и модель сохраняются отдельно от файлов результата", async ({ browser }) => {
     test.skip(process.env.SHOP_REMARKS_S3_E2E !== "true", "Для загрузки укажите отдельный тестовый бакет S3")
     const [master, coordinator, executor, outsider] = await Promise.all([
@@ -498,7 +550,10 @@ test.describe("Замечания цеха · пилот", () => {
       expect((await coordinator.request.patch(remarkPath, { data: { action: "assign", version: 1, assigneeId, plannedDate: date() } })).status()).toBe(200)
       expect((await executor.request.patch(remarkPath, { data: { action: "start", version: 2 } })).status()).toBe(200)
 
-      const drawing = { name: "Кронштейн.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n%%EOF\n") }
+      const drawing = {
+        name: "Кронштейн.jpeg", mimeType: "image/jpeg",
+        buffer: await sharp({ create: { width: 100, height: 60, channels: 3, background: "white" } }).jpeg().toBuffer(),
+      }
       const model = { name: "bracket.stp", mimeType: "application/octet-stream", buffer: Buffer.from("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n") }
       const drawingMeta = { kind: "drawing", fileName: drawing.name, sizeBytes: drawing.buffer.byteLength, version: 3 }
       expect((await coordinator.request.post(presignPath, { data: drawingMeta })).status()).toBe(403)
@@ -508,6 +563,7 @@ test.describe("Замечания цеха · пилот", () => {
       expect(bogus.ok()).toBe(true)
       const upload = (await bogus.json()).item
       const wrongBytes = Buffer.alloc(drawing.buffer.byteLength, 32)
+      wrongBytes.set([0xff, 0xd8, 0xff])
       const put = await fetch(upload.uploadUrl, { method: "PUT", headers: { "Content-Type": upload.contentType }, body: wrongBytes })
       expect(put.ok).toBe(true)
       const badResolve = await executor.request.patch(remarkPath, { data: {
@@ -526,7 +582,14 @@ test.describe("Замечания цеха · пилот", () => {
       await page.getByLabel("Ревизия КД").fill("A.02")
       await page.getByLabel("3D-модель в STEP/STP").setInputFiles(model)
       await page.getByLabel("Ревизия модели").fill("B.03")
-      await page.getByRole("button", { name: "Завершить", exact: true }).click()
+      const submit = page.getByRole("button", { name: "Завершить", exact: true })
+      for (const viewport of [{ width: 1920, height: 1080 }, { width: 375, height: 812 }]) {
+        await page.setViewportSize(viewport)
+        await submit.scrollIntoViewIfNeeded()
+        await expect(submit).toBeInViewport()
+        expect(await page.getByRole("dialog").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      }
+      await submit.click()
       await expect(page.getByRole("dialog").getByText("Ревизия B.03", { exact: true })).toBeVisible()
 
       const masterPage = await master.newPage()

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, test, type APIRequestContext, type Browser } from "@playwright/test"
 import sharp from "sharp"
+import { feedbackStatusLabels } from "../../types/feedback"
 import { credentialsFor, e2eBaseURL, loginViaApi, type TestAccount } from "./helpers/auth"
 
 const api = "/api/feedback"
@@ -91,6 +92,62 @@ test.describe("Замечания и предложения", () => {
       expect(await repeat.json()).toEqual(await first.json())
     } finally {
       await Promise.all([author.close(), admin.close(), other.close()])
+    }
+  })
+
+  test("главная администратора показывает пять последних активных обращений", async ({ browser }) => {
+    const [author, admin] = await Promise.all([signIn(browser, "department_head"), signIn(browser, "admin")])
+    try {
+      const statuses = ["new", "accepted", "in_work", "new", "accepted", "new", "done", "wontfix", "duplicate"] as const
+      const submitted: { id: string; number: number; description: string; statusLabel: string }[] = []
+      for (const [index, status] of statuses.entries()) {
+        const description = `Обращение для главной ${index + 1} ${randomUUID()}`
+        const created = await author.request.post(api, { data: feedbackPayload(description) })
+        expect(created.status()).toBe(201)
+        const { item } = await created.json()
+        if (status !== "new") {
+          await expect(await admin.request.patch(`${adminApi}/${item.id}`, { data: { version: 1, status, reply: "" } })).toBeOK()
+        }
+        submitted.push({ ...item, description, statusLabel: feedbackStatusLabels[status] })
+      }
+
+      const latestActive = submitted.slice(1, 6).reverse()
+      const review = await admin.newPage()
+      await review.goto("/dashboard")
+      const preview = review.getByRole("region", { name: formName, exact: true })
+      const rows = preview.getByRole("list", { name: "Активные обращения" }).getByRole("listitem")
+      await expect(rows).toHaveCount(5)
+      for (const [index, item] of latestActive.entries()) {
+        const row = rows.nth(index)
+        await expect(row.getByRole("link")).toHaveAttribute("href", `/admin/feedback/${item.id}`)
+        await expect(row.getByText(item.description, { exact: true })).toBeVisible()
+        await expect(row.getByText(item.statusLabel, { exact: true })).toBeVisible()
+      }
+
+      const fullList = preview.getByRole("link", { name: "Все обращения" })
+      for (const viewport of [{ width: 1920, height: 1080 }, { width: 1512, height: 859 }, { width: 375, height: 812 }]) {
+        await review.setViewportSize(viewport)
+        expect(await review.locator("main").evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(0)
+        expect(await preview.evaluate((section) => section.scrollWidth - section.clientWidth)).toBe(0)
+        await fullList.scrollIntoViewIfNeeded()
+        await expect(fullList).toBeInViewport({ ratio: 0.99 })
+        await fullList.click({ trial: true })
+      }
+
+      await rows.first().getByRole("link").click()
+      await expect(review.getByRole("heading", { name: `Обращение № ${latestActive[0].number}` })).toBeVisible()
+      await review.goto("/dashboard")
+      await fullList.click()
+      await expect(review).toHaveURL(/\/admin\/feedback$/)
+      await expect(review.getByRole("heading", { name: formName })).toBeVisible()
+
+      const staff = await author.newPage()
+      await staff.goto("/dashboard")
+      await expect(staff.getByRole("heading", { name: "Главная" })).toBeVisible()
+      await expect(staff.getByRole("region", { name: formName, exact: true })).toHaveCount(0)
+      await expect(staff.getByText(latestActive[0].description, { exact: true })).toHaveCount(0)
+    } finally {
+      await Promise.all([author.close(), admin.close()])
     }
   })
 

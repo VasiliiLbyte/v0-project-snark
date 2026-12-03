@@ -1,4 +1,5 @@
 import "server-only"
+import sharp from "sharp"
 import { randomUUID } from "node:crypto"
 import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, type S3Client } from "@aws-sdk/client-s3"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
@@ -10,6 +11,7 @@ import { createS3Client, createS3SigningClient } from "@/lib/storage/s3-file-sto
 import type { ShopRemarkUploadMetadata, UploadedShopRemarkFile } from "@/lib/validators/shop-remark-result-files"
 import {
   SHOP_REMARK_RESULT_FILE_FORMATS,
+  shopRemarkFileType,
   SHOP_REMARK_RESULT_FILE_MAX_BYTES,
   type ShopRemarkFile,
   type ShopRemarkResultFileKind,
@@ -39,10 +41,28 @@ function stagedObjectKey(scope: UploadScope, kind: ShopRemarkResultFileKind, upl
   return `shop-remarks/staging/${actor.departmentId}/${reference}/${kind}/${uploadId}`
 }
 
+function contentTypeFor(file: { kind: ShopRemarkResultFileKind; fileName: string }) {
+  const type = shopRemarkFileType(file.kind, file.fileName)
+  if (!type) throw new ShopRemarkError("Неподдерживаемый формат вложения", 400)
+  return type
+}
+
+async function validDrawingImage(bytes: Uint8Array, contentType: string) {
+  try {
+    const image = sharp(bytes, { failOn: "warning" })
+    const { format } = await image.metadata()
+    if (contentType !== `image/${format}`) return false
+    await image.resize(1, 1).toBuffer()
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function presignShopRemarkFileUpload(scope: UploadScope, input: ShopRemarkUploadMetadata) {
   const config = resultFileStorage()
   const uploadId = randomUUID()
-  const contentType = SHOP_REMARK_RESULT_FILE_FORMATS[input.kind].contentType
+  const contentType = contentTypeFor(input)
   const uploadUrl = await getSignedUrl(createS3SigningClient(config), new PutObjectCommand({
     Bucket: config.bucket,
     Key: stagedObjectKey(scope, input.kind, uploadId),
@@ -88,17 +108,25 @@ export async function prepareShopRemarkFiles(
     for (const file of copies) {
       const source = { Bucket: bucket, Key: file.stagingKey }
       const format = SHOP_REMARK_RESULT_FILE_FORMATS[file.kind]
+      const contentType = contentTypeFor(file)
       const { ContentLength, ContentType, ETag } = await client.send(new HeadObjectCommand(source))
       if (!ContentLength || ContentLength > SHOP_REMARK_RESULT_FILE_MAX_BYTES) {
         throw new ShopRemarkError("Размер вложения должен быть больше нуля и не превышать 50 МБ", 400)
       }
-      if (!ETag || ContentType !== format.contentType) {
+      if (!ETag || ContentType !== contentType) {
         throw new ShopRemarkError(`Файл ${format.label} не соответствует выбранному формату`, 400)
       }
 
-      const sample = await client.send(new GetObjectCommand({ ...source, IfMatch: ETag, Range: "bytes=0-1023" }))
-      const header = await sample.Body?.transformToByteArray()
-      if (!header || !matchesShopRemarkResultFileHeader(file.kind, header)) {
+      // Decode images for validation but keep the original drawing bytes in storage.
+      const isImage = contentType.startsWith("image/")
+      const sample = await client.send(new GetObjectCommand({
+        ...source, IfMatch: ETag, Range: isImage ? undefined : "bytes=0-1023",
+      }))
+      const bytes = await sample.Body?.transformToByteArray()
+      const valid = bytes && (isImage
+        ? await validDrawingImage(bytes, contentType)
+        : matchesShopRemarkResultFileHeader(file.kind, bytes))
+      if (!valid) {
         throw new ShopRemarkError(`Файл ${format.label} не соответствует выбранному формату`, 400)
       }
 
@@ -109,7 +137,7 @@ export async function prepareShopRemarkFiles(
         CopySource: `${bucket}/${file.stagingKey}`,
         CopySourceIfMatch: ETag,
         MetadataDirective: "REPLACE",
-        ContentType: format.contentType,
+        ContentType: contentType,
         CacheControl: "private, no-store",
       }))
       results.push({ ...file, sizeBytes: ContentLength })
@@ -128,13 +156,12 @@ export async function prepareShopRemarkFiles(
 
 export async function shopRemarkFileDownloadUrl(file: { objectKey: string; fileName: string; kind: ShopRemarkResultFileKind }) {
   const config = resultFileStorage()
-  const format = SHOP_REMARK_RESULT_FILE_FORMATS[file.kind]
   const fileName = encodeURIComponent(file.fileName.toWellFormed()).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)
   return getSignedUrl(createS3SigningClient(config), new GetObjectCommand({
     Bucket: config.bucket,
     Key: file.objectKey,
     ResponseContentDisposition: `attachment; filename*=UTF-8''${fileName}`,
-    ResponseContentType: format.contentType,
+    ResponseContentType: contentTypeFor(file),
     ResponseCacheControl: "private, no-store",
   }), { expiresIn: signedUrlTtl })
 }

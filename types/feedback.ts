@@ -11,6 +11,15 @@ export type FeedbackStatus = (typeof feedbackStatuses)[number]
 export type FeedbackFileKind = (typeof feedbackFileKinds)[number]
 export type FeedbackImageType = (typeof feedbackImageTypes)[number]
 
+export interface FeedbackPreviewItem {
+  id: string
+  number: number
+  kind: FeedbackKind
+  description: string
+  status: FeedbackStatus
+  createdAt: Date
+}
+
 export const feedbackKindLabels: Record<FeedbackKind, string> = {
   bug: "Ошибка", inconvenient: "Неудобно", idea: "Предложение", question: "Вопрос",
 }

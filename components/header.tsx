@@ -1,13 +1,41 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { User, Menu, LogOut, Search } from "lucide-react"
+import { Menu, LogOut, Search } from "lucide-react"
+import { EmployeeAvatar } from "@/components/employees/employee-avatar"
+import type { CurrentUserResponse } from "@/types/portal"
 import { BrandLogo } from "@/components/brand-logo"
 import { FeedbackButton } from "@/components/feedback/feedback-button"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { useAuth } from "@/hooks/use-auth"
+
+function HeaderAvatar({ name, initials }: { name: string; initials: string }) {
+  const [url, setUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    function onSaved(event: Event) {
+      controller.abort()
+      setUrl((event as CustomEvent<string | null>).detail)
+    }
+    window.addEventListener("profile-avatar-saved", onSaved)
+    void fetch("/api/users/me", { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return
+        const { profile } = await response.json() as CurrentUserResponse
+        if (!controller.signal.aborted) setUrl(profile.avatarUrl ?? null)
+      })
+      .catch(() => { /* Keep initials when the profile is unavailable. */ })
+    return () => {
+      controller.abort()
+      window.removeEventListener("profile-avatar-saved", onSaved)
+    }
+  }, [])
+
+  return <EmployeeAvatar name={name} initials={initials} avatarUrl={url} className="size-8 shrink-0 bg-white text-xs text-primary" />
+}
 
 interface HeaderProps {
   onMenuClick?: () => void
@@ -79,9 +107,7 @@ export function Header({ onMenuClick }: HeaderProps) {
           <NotificationBell />
 
           <div className="flex items-center gap-2 md:gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent">
-              <User className="h-4 w-4 text-white" aria-hidden="true" />
-            </div>
+            {user && <HeaderAvatar key={user.id} name={fullName} initials={user.firstName.slice(0, 1) + user.lastName.slice(0, 1)} />}
             <span className="hidden max-w-[12rem] truncate text-sm font-medium text-white md:block">
               {fullName}
             </span>

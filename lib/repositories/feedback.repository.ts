@@ -8,11 +8,15 @@ import { portalFeedback, portalFeedbackEvents, portalFeedbackFiles, users } from
 import { FeedbackError } from "@/lib/feedback/error"
 import { discardFeedbackObjects, prepareFeedbackFiles, type PreparedFeedbackFile } from "@/lib/feedback/image-storage"
 import type { FeedbackCreateInput, FeedbackQuery, FeedbackUpdateInput } from "@/lib/validators/feedback"
+import type { FeedbackPreviewItem } from "@/types/feedback"
 
 export type FeedbackViewer = { userId: string; scope: "mine" | "admin" }
-const summaryColumns = {
+const previewColumns = {
   id: portalFeedback.id, number: portalFeedback.number, kind: portalFeedback.kind,
   description: portalFeedback.description, status: portalFeedback.status, createdAt: portalFeedback.createdAt,
+}
+const summaryColumns = {
+  ...previewColumns,
   firstName: users.firstName, lastName: users.lastName,
 }
 const pageSize = 20
@@ -23,6 +27,14 @@ function ownerFilter(viewer: FeedbackViewer) {
 
 function checkDatabase() {
   if (isMockDb()) throw new FeedbackError("Обращения доступны на стенде с PostgreSQL", 503)
+}
+
+export async function listActiveFeedbackPreview(): Promise<FeedbackPreviewItem[]> {
+  if (isMockDb()) return []
+  return db.select(previewColumns).from(portalFeedback)
+    .where(inArray(portalFeedback.status, ["new", "accepted", "in_work"]))
+    .orderBy(desc(portalFeedback.number))
+    .limit(5)
 }
 
 export async function listFeedback(viewer: FeedbackViewer, query: FeedbackQuery) {

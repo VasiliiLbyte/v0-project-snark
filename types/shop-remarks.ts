@@ -52,11 +52,16 @@ export type ShopRemarkFileStage = (typeof SHOP_REMARK_FILE_STAGES)[number]
 
 export const SHOP_REMARK_RESULT_FILE_FORMATS: Record<ShopRemarkResultFileKind, {
   label: string
-  contentType: string
-  extensions: string[]
+  mediaTypes: Record<string, string>
 }> = {
-  drawing: { label: "КД", contentType: "application/pdf", extensions: ["pdf"] },
-  model: { label: "3D-модель", contentType: "model/step", extensions: ["step", "stp"] },
+  drawing: { label: "КД", mediaTypes: { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" } },
+  model: { label: "3D-модель", mediaTypes: { step: "model/step", stp: "model/step" } },
+}
+
+export function shopRemarkFileType(kind: ShopRemarkResultFileKind, fileName: string) {
+  const { mediaTypes } = SHOP_REMARK_RESULT_FILE_FORMATS[kind]
+  const extension = fileName.slice(fileName.lastIndexOf(".") + 1).toLowerCase()
+  return fileName.includes(".") && Object.hasOwn(mediaTypes, extension) ? mediaTypes[extension] : null
 }
 
 export interface ShopRemarkFileInfo {

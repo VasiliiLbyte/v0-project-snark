@@ -1,24 +1,12 @@
 import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
-import { DesignTaskAccessForm } from "@/components/admin/design-task-access-form"
-import { WorkspaceToolSettings } from "@/components/admin/workspace-tool-settings"
+import { ArrowLeft, ChevronRight } from "lucide-react"
 import { requireAdminSession } from "@/lib/auth/server-session"
-import { getDesignTaskSettings, listDesignTaskAuthorOptions } from "@/lib/design-tasks/access"
-import { getPortalRepositoryServer } from "@/lib/repositories/portal-repository.server"
-import { getWorkspaceToolRoleSettings } from "@/lib/workspace/permissions"
+import { WORKSPACE_TOOL_SETTINGS_PAGES } from "@/lib/workspace/tools"
 
 export const metadata = { title: "Инструменты по ролям" }
 
 export default async function WorkspaceToolsSettingsPage() {
   await requireAdminSession()
-  const [settings, { items }, designSettings, people] = await Promise.all([
-    getWorkspaceToolRoleSettings(),
-    getPortalRepositoryServer().listAdminDepartments(),
-    getDesignTaskSettings(),
-    listDesignTaskAuthorOptions(),
-  ])
-  const departments = items.filter(({ isArchived }) => !isArchived)
-    .map(({ id, name, parentName }) => ({ id, name, parentName }))
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-6">
@@ -26,12 +14,17 @@ export default async function WorkspaceToolsSettingsPage() {
         <ArrowLeft className="size-4" aria-hidden="true" />
         Панель администратора
       </Link>
-      <header>
-        <h1 className="text-3xl text-primary">Инструменты по ролям</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Выберите подразделения, руководителям которых нужны инструменты ЦРП.</p>
-      </header>
-      <WorkspaceToolSettings initialSettings={settings} departments={departments} />
-      <DesignTaskAccessForm initialSettings={designSettings} people={people} departments={departments} />
+      <h1 className="text-3xl text-primary">Инструменты по ролям</h1>
+      <ul className="space-y-3">
+        {WORKSPACE_TOOL_SETTINGS_PAGES.map(({ id, title }) => (
+          <li key={id}>
+            <Link href={`/admin/workspace-tools/${id}`} className="flex items-center justify-between gap-3 rounded-lg border bg-card p-4 font-semibold text-primary hover:border-ring hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring">
+              <span className="min-w-0 wrap-anywhere">{title}</span>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

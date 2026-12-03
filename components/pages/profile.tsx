@@ -108,6 +108,7 @@ export function Profile({ data }: { data: ProfileData }) {
         }
         if (body.profile) {
           applyProfile(body.profile)
+          window.dispatchEvent(new CustomEvent('profile-avatar-saved', { detail: body.profile.avatarUrl ?? null }))
         }
         uploadedAvatar = true
         setAvatarFile(null)

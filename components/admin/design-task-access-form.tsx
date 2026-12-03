@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { designTaskErrorMessage, requestDesignTask } from "@/lib/design-tasks/client"
-import { DESIGN_TASKS_TITLE, type DesignTaskPerson, type DesignTaskSettings } from "@/types/design-tasks"
+import type { DesignTaskPerson, DesignTaskSettings } from "@/types/design-tasks"
 import type { AdminDepartmentItem } from "@/types/portal"
 
 function toggle(ids: string[], id: string, checked: boolean): string[] {
@@ -44,8 +44,7 @@ export function DesignTaskAccessForm({ initialSettings, people, departments }: {
   }
 
   return (
-    <Card className="gap-3 p-4 sm:p-6">
-      <h2 className="text-lg font-semibold">{DESIGN_TASKS_TITLE}</h2>
+    <Card className="p-4 sm:p-6">
       <form className="space-y-4" onSubmit={(event) => void save(event)}>
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
           <fieldset className="min-w-0 space-y-2" disabled={saving}>
