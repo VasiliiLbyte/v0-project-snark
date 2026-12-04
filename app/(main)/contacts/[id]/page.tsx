@@ -13,10 +13,10 @@ import {
   User,
 } from "lucide-react"
 import { Card } from "@/components/ui/card"
+import { LastSeen } from "@/components/employees/portal-activity"
 import { EmployeeAvatar } from "@/components/employees/employee-avatar"
 import {
   employeeStatusBadgeClasses,
-  employeeStatusDotColor,
   employeeStatusLabel,
 } from "@/lib/portal-data/presence-ui"
 import { getServerSession } from "@/lib/auth/server-session"
@@ -99,17 +99,19 @@ export default async function EmployeeDetailPage({ params }: Props) {
             imageClassName="h-[120px] w-[120px]"
           />
 
-          <h2 className="mt-4 text-xl font-bold text-foreground">{item.name}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{item.position}</p>
+          <div className="flex flex-col items-center">
+            <h2 className="text-xl font-bold text-foreground">{item.name}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{item.position}</p>
+            <LastSeen userId={item.userId} />
+          </div>
 
           <span
-            className={`mt-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${employeeStatusBadgeClasses(item.status)}`}
+            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${employeeStatusBadgeClasses(item.status)}`}
           >
-            <span className={`h-2 w-2 rounded-full ${employeeStatusDotColor(item.status)}`} aria-hidden="true" />
             {employeeStatusLabel(item.status)}
           </span>
 
-          <div className="mt-6 flex w-full flex-col gap-2">
+          <div className="flex w-full flex-col gap-2">
             {hasPhone ? (
               <a
                 href={`tel:${item.phone}`}

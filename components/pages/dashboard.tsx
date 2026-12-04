@@ -1,13 +1,14 @@
 import { DashboardClock } from "@/components/dashboard-clock"
 import Link from "next/link"
 import { ArrowRight, Pin } from "lucide-react"
+import { LastSeen } from "@/components/employees/portal-activity"
 import { EmployeeAvatar } from "@/components/employees/employee-avatar"
 import { FeedbackPreview } from "@/components/feedback/feedback-preview"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { WorkspaceActiveCount } from "@/components/workspace/workspace-active-count"
 import { WORKSPACE_LABEL, WORKSPACE_PATH } from "@/lib/navigation/sections"
-import { employeeStatusDotColor, employeeStatusLabel } from "@/lib/portal-data/presence-ui"
+import { employeeStatusLabel } from "@/lib/portal-data/presence-ui"
 import type { WorkspaceTool } from "@/lib/workspace/catalog"
 import type { FeedbackPreviewItem } from "@/types/feedback"
 import type { Employee, NewsListItem } from "@/types/portal"
@@ -109,15 +110,12 @@ export function Dashboard({ news, colleagues, tools, activeFeedback }: {
                   <li key={colleague.userId}>
                     <Link href={`/contacts/${colleague.userId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5">
                       <EmployeeAvatar name={colleague.name} initials={colleague.avatar} avatarUrl={colleague.avatarUrl} className="size-9 shrink-0 text-xs" />
-                      <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                        <span className="min-w-0 [overflow-wrap:anywhere]">
-                          <span className="block text-sm font-medium">{colleague.name}</span>
-                          <span className="block text-xs text-foreground/75">{colleague.department}</span>
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                        <span className="block text-sm font-medium">{colleague.name}</span>
+                        <span className="block text-xs text-foreground/75">
+                          {colleague.department} · <span>{employeeStatusLabel(colleague.status)}</span>
                         </span>
-                        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-foreground/75">
-                          <span aria-hidden="true" className={`size-2 rounded-full ${employeeStatusDotColor(colleague.status)}`} />
-                          {employeeStatusLabel(colleague.status)}
-                        </span>
+                        <LastSeen userId={colleague.userId} />
                       </span>
                     </Link>
                   </li>

@@ -17,6 +17,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command'
+import { LastSeen } from "@/components/employees/portal-activity"
 import { EmployeeAvatar } from '@/components/employees/employee-avatar'
 import {
   Pagination,
@@ -27,10 +28,7 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination'
-import {
-  employeeStatusDotColor,
-  employeeStatusLabel,
-} from '@/lib/portal-data/presence-ui'
+import { employeeStatusLabel } from '@/lib/portal-data/presence-ui'
 import { isVisiblePortalLink } from '@/lib/navigation/sections'
 import type { ContactsData } from '@/types/portal'
 import { cn } from '@/lib/utils'
@@ -103,7 +101,7 @@ export function EmployeeDirectory({
   }
 
   return (
-    <div className="min-h-screen bg-background p-6">
+    <div className="min-h-screen bg-background sm:p-6">
       <div className="mb-8">
         <h1 className="font-heading text-3xl font-bold text-primary">
           Справочник сотрудников
@@ -190,11 +188,11 @@ export function EmployeeDirectory({
         {data.employees.map((emp) => (
           <Card
             key={emp.id}
-            className="flex flex-col p-6 transition-shadow hover:shadow-lg"
+            className="flex min-w-0 flex-col p-6 [overflow-wrap:anywhere] transition-shadow hover:shadow-lg"
           >
             <div className="mb-4 flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="relative">
+                <div className="shrink-0">
                   <EmployeeAvatar
                     name={emp.name}
                     initials={emp.avatar}
@@ -202,17 +200,14 @@ export function EmployeeDirectory({
                     className="h-12 w-12 text-sm"
                     imageClassName="h-12 w-12"
                   />
-                  <div
-                    className={`absolute bottom-0 right-0 h-4 w-4 rounded-full ring-2 ring-card ${employeeStatusDotColor(emp.status)}`}
-                    title={employeeStatusLabel(emp.status)}
-                    aria-label={employeeStatusLabel(emp.status)}
-                  />
                 </div>
                 <div>
                   <h3 className="font-bold text-card-foreground">
                     {emp.name}
                   </h3>
                   <p className="text-sm text-secondary">{emp.position}</p>
+                  <p className="mt-1 text-xs text-foreground/75">{employeeStatusLabel(emp.status)}</p>
+                  <LastSeen userId={emp.userId} />
                 </div>
               </div>
             </div>
@@ -247,14 +242,7 @@ export function EmployeeDirectory({
               )}
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-              <div className="flex items-center gap-2 text-xs">
-                <span
-                  className={`h-2 w-2 rounded-full ${employeeStatusDotColor(emp.status)}`}
-                  aria-hidden="true"
-                />
-                <span className="text-muted-foreground">{employeeStatusLabel(emp.status)}</span>
-              </div>
+            <div className="mt-4 flex justify-end border-t border-border pt-3">
               <div className="flex flex-wrap gap-2">
                 {isVisiblePortalLink('/chat') && currentUserId && emp.userId !== currentUserId ? (
                   <Button variant="default" size="sm" className="bg-[#16223b] hover:bg-[#16223b]/90" asChild>

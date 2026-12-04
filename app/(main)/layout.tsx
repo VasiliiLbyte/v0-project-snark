@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { CommandPalette } from "@/components/command-palette"
 import { FeedbackDialog } from "@/components/feedback/feedback-button"
+import { PortalActivity } from "@/components/employees/portal-activity"
 import { Header } from "@/components/header"
 import { QuickToolsProvider } from "@/components/quick-tools/quick-tools-provider"
 import { QuickToolsSlot } from "@/components/quick-tools/quick-tools-slot"
@@ -27,7 +28,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
             role={role}
             items={items}
           />
-          <main className="flex-1 overflow-y-auto bg-background p-4 md:p-6">{children}</main>
+          <main className="flex-1 overflow-y-auto bg-background p-4 md:p-6">
+            <PortalActivity>{children}</PortalActivity>
+          </main>
         </div>
         <CommandPalette items={items} role={role} />
         <Toaster />
