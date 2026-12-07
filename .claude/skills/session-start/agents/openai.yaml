@@ -1,0 +1,7 @@
+interface:
+  display_name: "SNARK: старт сессии"
+  short_description: "Сводка состояния проекта одним экраном"
+  default_prompt: "Выполни $session-start и дай сводку состояния SNARK."
+
+policy:
+  allow_implicit_invocation: false

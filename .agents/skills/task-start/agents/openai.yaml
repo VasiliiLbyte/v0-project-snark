@@ -1,0 +1,7 @@
+interface:
+  display_name: "SNARK: новая задача"
+  short_description: "ID, разведка, план и стоп до APPROVE"
+  default_prompt: "Выполни $task-start: выдай ID и план новой задачи SNARK."
+
+policy:
+  allow_implicit_invocation: false

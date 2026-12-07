@@ -1,0 +1,7 @@
+interface:
+  display_name: "SNARK: выпуск на пилот"
+  short_description: "Выпуск через шлюз после go и evidence"
+  default_prompt: "Выполни $release для проверенной задачи SNARK после go оператора."
+
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,7 @@
+interface:
+  display_name: "SNARK: самопроверка"
+  short_description: "Пять слоёв проверки с выводом команд"
+  default_prompt: "Выполни $verify для текущей задачи SNARK перед коммитом."
+
+policy:
+  allow_implicit_invocation: false

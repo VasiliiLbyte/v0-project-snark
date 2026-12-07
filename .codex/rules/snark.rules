@@ -1,0 +1,74 @@
+# Запреты SNARK для Codex (дублируют AGENTS.md и orchestrator_doc/roles/DEPLOY_OPS.md).
+# Действуют для команд, которые Codex запускает вне песочницы. Источник правды — этот файл.
+# Копия для всех сессий: ~/.codex/rules/snark.rules. После правки скопируй заново и перезапусти Codex:
+#   cp "/Users/vasilii/Desktop/code /v0-project-snark-1/.codex/rules/snark.rules" ~/.codex/rules/snark.rules
+# Проверка (путь к правилам — абсолютный): codex execpolicy check --pretty --rules "$PWD/.codex/rules/snark.rules" -- <команда>
+
+prefix_rule(
+    pattern = ["git", "push", ["--force", "-f", "--force-with-lease", "--mirror", "--delete", "-d"]],
+    decision = "forbidden",
+    justification = "Переписывать или удалять ветки на GitHub нельзя. Правку истории решает Василий.",
+    match = ["git push --force origin feature/tasks-rewrite", "git push -f origin main", "git push --delete origin feature/x"],
+    not_match = ["git push origin feature/tasks-rewrite"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", "snark"],
+    decision = "forbidden",
+    justification = "Remote snark (19orion86/SNARK) — чужой репозиторий, только чтение (PROJECT.md §9).",
+    match = ["git push snark main", "git push snark HEAD:feature/x"],
+    not_match = ["git push origin main"],
+)
+
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "prompt",
+    justification = "Push — только после явного «go» Василия в этой сессии.",
+    match = ["git push origin feature/tasks-rewrite", "git push"],
+    not_match = ["git pull --ff-only", "git fetch origin"],
+)
+
+prefix_rule(
+    pattern = ["git", ["merge", "rebase", "cherry-pick"]],
+    decision = "prompt",
+    justification = "Слияние и перенос коммитов между ветками — отдельная задача с APPROVE (playbook/PIPELINE.md §3).",
+    match = ["git merge snark/main", "git rebase main", "git cherry-pick 3182444"],
+    not_match = ["git status", "git log --oneline -5"],
+)
+
+prefix_rule(
+    pattern = ["git", "reset", "--hard"],
+    decision = "forbidden",
+    justification = "reset --hard уничтожает незакоммиченную работу и записи журнала.",
+    match = ["git reset --hard", "git reset --hard HEAD~1"],
+    not_match = ["git reset HEAD orchestrator_doc/LOG.md"],
+)
+
+prefix_rule(
+    pattern = ["git", "clean", ["-f", "-fd", "-df", "-fdx", "-xdf", "-fx", "-xf", "--force"]],
+    decision = "forbidden",
+    justification = "git clean удаляет неотслеживаемые файлы оператора (документы, .cluster, clients).",
+    match = ["git clean -fd", "git clean -f"],
+    not_match = ["git clean -n"],
+)
+
+prefix_rule(
+    pattern = ["ssh", [
+        "192.168.3.204", "snark@192.168.3.204", "root@192.168.3.204",
+        "portal.snark.ru", "snark@portal.snark.ru", "root@portal.snark.ru",
+        "snark-ubuntu-204", "snark@snark-ubuntu-204", "root@snark-ubuntu-204",
+        "192.168.1.236", "root@192.168.1.236",
+    ]],
+    decision = "forbidden",
+    justification = "Сервер администрирует Василий. Агенту доступен только шлюз deploy/ubuntu/access/client.py (DEPLOY.md).",
+    match = ["ssh snark@192.168.3.204", "ssh root@192.168.1.236 uptime"],
+    not_match = ["ssh -V"],
+)
+
+prefix_rule(
+    pattern = [["python3", "python"], "deploy/ubuntu/access/client.py", ["release", "deploy", "build", "backup"]],
+    decision = "prompt",
+    justification = "Выпуск на Ubuntu-пилот — только после явного «go» Василия (навык release).",
+    match = ["python3 deploy/ubuntu/access/client.py release 2026-12-07-01 /Volumes/backup", "python3 deploy/ubuntu/access/client.py deploy snark-0123456789abcdef0123"],
+    not_match = ["python3 deploy/ubuntu/access/client.py status"],
+)

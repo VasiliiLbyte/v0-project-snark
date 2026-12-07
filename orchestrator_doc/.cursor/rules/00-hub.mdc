@@ -1,0 +1,10 @@
+---
+description: Хаб SNARK — правила, роль и порядок чтения в AGENTS.md
+alwaysApply: true
+---
+
+<!-- generated-by: sync-adapters · источник: orchestrator_doc/AGENTS.md · не править руками, после правки источника: bash orchestrator_doc/scripts/sync-adapters.sh -->
+
+Эта папка — хаб проекта SNARK внутри монорепозитория. В начале сессии прочитай `../AGENTS.md`
+(общие правила и роль) и `AGENTS.md` этой папки (правила хаба) и следуй им.
+Навыки (команды) лежат в `../.agents/skills/`.

@@ -1,0 +1,7 @@
+interface:
+  display_name: "SNARK: конец сессии"
+  short_description: "Журнал, решения, hub-lint и коммит"
+  default_prompt: "Выполни $session-end: обнови журнал SNARK и закрой сессию."
+
+policy:
+  allow_implicit_invocation: false

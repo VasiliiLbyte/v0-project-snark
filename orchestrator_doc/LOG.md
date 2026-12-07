@@ -7,6 +7,18 @@ Append-only. **Новые записи — строго сверху.** Дета
 
 ---
 
+## 2026-12-07 — [хаб] — управляющая документация по Control Hub Kit 2.2.0 и переход на Codex [2026-12-07-01]
+
+Решение оператора — одна роль, ведущий агент в Codex без отдельного надзора ([SNARK-008](DECISIONS.md), заменяет SNARK-006/007). Хаб перестроен по киту 2.2.0 с учётом монорепо: `PROJECT.md` (target, расходящиеся ветки, окружения, команды проверки, роли), `roles/` (ведущий агент, правила кода, git и выпуск через шлюз), `playbook/` (цикл с APPROVE для рискованных задач, протокол самопроверки, среды, уроки), `templates/` (карточка задачи, выпуск, инцидент, стартовые сообщения), `.tasks/`, `evidence/`, `KIT_VERSION`. `ORCHESTRATOR.md` и `README.md` переписаны в указатели.
+
+В корне: новый `AGENTS.md` с блоком `control-hub-executor`, навыки `.agents/skills/` (`session-start`, `task-start`, `verify`, `release`, `session-end`) с явным вызовом в Codex, `.codex/rules/snark.rules`, адаптеры `CLAUDE.md` и `.claude/skills/`. Старые Cursor-правила ролей `55-executor-portal`, `55-executor-protocols`, `60-orchestrator` заменены адаптерами `55-executor.mdc` и `orchestrator_doc/.cursor/rules/00-hub.mdc`. Скрипты кита `sync-adapters`, `hub-lint`, `install-executor-rules`, `new-task`, `next-id` адаптированы под монорепо и ID `YYYY-MM-DD-NN`.
+
+**Проверки.** `sync-adapters.sh --check` и `install-executor-rules.sh . --check` — ok. `codex execpolicy check` (CLI 0.174.0-alpha.17) подтвердил решения правил: push — prompt, force-push, push в `snark`, `reset --hard`, `clean -fd`, SSH на сервер — forbidden, `client.py release` — prompt, `client.py status` и `git status` — без правил. `next-id.sh` выдаёт `2026-11-27-30` и `2026-12-04-04` по журналу и коммитам. Объём `AGENTS.md` и `orchestrator_doc/AGENTS.md` — около 20 КБ при лимите Codex 32 КиБ. Код приложения не менялся, сборка не требуется.
+
+**Следующий шаг.** Оператор копирует `.codex/rules/snark.rules` в `~/.codex/rules/` и проверяет `$session-start` в Codex. Задача [2026-12-04-03] ждёт выпуска — внести её в «Ожидает выпуска» при закрытии той сессии.
+
+---
+
 ## 2026-12-04 — [snark-portal] — суть задачи и участники на канбане [2026-12-04-03]
 
 В открытой карточке сразу под заголовком показаны «Суть задачи» и исходные файлы. Из истории можно перейти к ним. В форме создания видны ФИО постановщика и подсказка для описания. На доске, в личной очереди, на согласовании и в выполненных задачах подписаны постановщик и исполнитель. На телефоне начальная позиция быстрых инструментов в карточке перенесена в шапку. Сохранённое пользователем положение имеет приоритет.

@@ -26,16 +26,14 @@ alwaysApply: true
 - Переменные: `.env.local` (игнорируется в Git), `.env.example` (коммитится)
 - Запуск: `pnpm dev` → `http://localhost:3000`
 
-## 🤖 Использование Cursor AI
+## 🤖 Работа агентов
 
-### Оркестрация разработки (двухуровневая модель, `DECISIONS.md → SNARK-006`)
-- Хаб: `orchestrator_doc/` — память, playbook, промпты ([`orchestrator_doc/README.md`](../../orchestrator_doc/README.md))
-- Задачи и приоритеты: `orchestrator_doc/PROGRESS.md` + `orchestrator_doc/LOG.md`
-- Иерархия: **оператор → надзорный оркестратор (Claude Code) → оркестратор задач (Cursor) → исполнители**
-- Надзорный оркестратор (Claude Code, CLI): аудит/ревью по запросу, независимая verify, заверение гейтов, `DECISIONS.md`
-- Оркестратор задач (Cursor): workspace `orchestrator_doc/`, rule `60-orchestrator.mdc` — декомпозиция, промпты, IDE-агенты, гейты; **не пишет код**
-- Исполнитель portal: этот репозиторий, Plan mode, rule `55-executor-portal.mdc`
-- Исполнитель protocols: `services/protocols/`, Plan mode, rule `55-executor-protocols.mdc`
+### Оркестрация разработки (одна роль, `DECISIONS.md → SNARK-008`)
+- Вход и правила для любого агента: корневой [`AGENTS.md`](../../AGENTS.md) (Codex, Cursor) и `CLAUDE.md` (Claude Code)
+- Роль одна — ведущий агент в Codex: план → (APPROVE для рискованных задач) → код → самопроверка → журнал → выпуск после «go»
+- Хаб: `orchestrator_doc/` — рамка `PROJECT.md`, состояние `PROGRESS.md`, журнал `LOG.md`, роль `roles/ORCHESTRATOR.md`, цикл `playbook/PIPELINE.md`
+- Навыки: `.agents/skills/` (`session-start`, `task-start`, `verify`, `release`, `session-end`)
+- Правила кода — блок `control-hub-executor` в `AGENTS.md`; Cursor подхватывает его через `55-executor.mdc`
 
 ### Общие правила агента
 - Контекст: всегда ссылайся на `@rules/project-context` перед генерацией
