@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { checkReader, checkDrawing } from "./helpers/album-reader"
+import { checkReader, checkDrawing, checkSheetBoundary } from "./helpers/album-reader"
 import { randomUUID } from "node:crypto"
 import { credentialsFor, loginViaApi } from "./helpers/auth"
 import { album } from "../../lib/contact-network/model"
@@ -68,6 +68,7 @@ for (const browserName of ["chromium", "webkit"] as const)
           await direct.close()
           await p.goto(album.path + "#sheet-112")
           await expect(p.locator("#sheet-112")).toBeInViewport()
+          await checkSheetBoundary(p, shot, layout)
           await checkReader(p, shot, layout)
           await p.goto(album.path + "#sheet-2")
           await p.locator('#sheet-2 a[href="#sheet-10"]').click()

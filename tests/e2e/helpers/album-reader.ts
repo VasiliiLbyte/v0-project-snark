@@ -1,6 +1,70 @@
 import { expect, type Page } from "@playwright/test"
 
 type Capture = (page: Page, name: string) => Promise<void>
+// Some browsers centre controls before activating them. The sheet must stay put
+// through that scroll request, focus restoration and the closing animation.
+export async function checkSheetBoundary(page: Page, shot: string, capture: Capture) {
+  const sheet = page.locator("#sheet-10")
+  const top = () => sheet.evaluate((el) => el.getBoundingClientRect().top)
+  const open = page.getByRole("button", { name: "Оглавление и поиск" })
+  const drawer = page.getByRole("dialog", { name: "Оглавление", exact: true })
+  await page.goto("/documents/contact-network#sheet-10")
+  await expect(page.getByRole("button", { name: /Мои замечания ·/ })).toBeVisible()
+  await expect(sheet).toBeInViewport()
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  const start = await top()
+  const samePlace = async () => expect.poll(async () => Math.abs((await top()) - start)).toBeLessThanOrEqual(1)
+  await open.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  await open.click()
+  await expect(drawer.locator('[aria-current="page"]')).toContainText("10101")
+  await capture(page, shot + "-boundary")
+  await drawer.getByRole("button", { name: "Вернуться к чтению" }).click()
+  await expect(drawer).toHaveCount(0)
+  await samePlace()
+  const search = page.getByLabel("Поиск по альбому", { exact: true })
+  await search.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  await search.fill("ИК-55")
+  await search.press("Enter")
+  await expect(page.locator("#sheet-12")).toBeInViewport()
+  const back = page.getByRole("button", { name: "К стр. 10", exact: true })
+  await back.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  await back.click()
+  await samePlace()
+  await page.getByRole("button", { name: "Очистить поиск" }).click()
+  await samePlace()
+  await capture(page, shot + "-returned")
+
+  // Return to the same table row even if the user zoomed in on another sheet.
+  const row = sheet.getByRole("row").nth(1)
+  const line = await sheet.evaluate(
+    (el) => el.closest("main")!.getBoundingClientRect().top + parseFloat(getComputedStyle(el).scrollMarginTop),
+  )
+  await row.evaluate((el, y) => {
+    const rect = el.getBoundingClientRect()
+    el.closest("main")!.scrollTop += rect.top + rect.height / 2 - y
+  }, line)
+  const middle = () =>
+    row.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      return rect.top + rect.height / 2
+    })
+  const before = await middle()
+  await open.click()
+  await drawer.getByLabel("Поиск в альбоме").fill("ИК-55")
+  await drawer.getByRole("button", { name: /12 10103 Изоляционная/ }).click()
+  await expect(drawer).toHaveCount(0)
+  await page.getByRole("button", { name: "Увеличить листы" }).click()
+  await back.click()
+  await expect.poll(async () => Math.abs((await middle()) - before)).toBeLessThanOrEqual(2)
+  await capture(page, shot + "-row")
+  await page.getByRole("button", { name: /Сбросить масштаб листов/ }).click()
+  await page.locator("#sheet-9").evaluate((el) => el.scrollIntoView({ block: "start" }))
+  await open.click()
+  await expect(drawer.locator('[aria-current="page"]')).toContainText("обзор группы")
+  await page.keyboard.press("Escape")
+  await expect(drawer).toHaveCount(0)
+}
+
 export async function checkReader(page: Page, shot: string, capture: Capture) {
   const toolbarSearch = page.getByLabel("Поиск по альбому", { exact: true })
   const sheet = page.locator("#sheet-112")

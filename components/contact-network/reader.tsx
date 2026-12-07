@@ -6,16 +6,8 @@ import { useQuickTools } from "@/components/quick-tools/quick-tools-provider"
 import { indexSheet } from "@/lib/contact-network/search"
 import type { Sheet } from "@/lib/contact-network/model"
 import { ReaderSearch } from "./reader-search"
+import { position, restore, usePinnedToolbar, type Place } from "./reading-position"
 import styles from "./reader.module.css"
-
-type Place = { page: number; fraction: number }
-function position(toolbar: HTMLElement): Place {
-  const y = toolbar.getBoundingClientRect().bottom + 16
-  const pages = toolbar.parentElement!.querySelectorAll<HTMLElement>("article[id^=sheet-]")
-  const sheet = Array.from(pages).find((el) => el.getBoundingClientRect().bottom > y) ?? pages[pages.length - 1]
-  const rect = sheet.getBoundingClientRect()
-  return { page: Number(sheet.id.slice(6)), fraction: (y - rect.top) / rect.height }
-}
 
 function highlight(sheet: HTMLElement, q: string, bar: HTMLElement) {
   CSS.highlights?.delete("album-match")
@@ -60,8 +52,10 @@ export function Reader({
 }) {
   const index = useMemo(() => pages.map(indexSheet), [pages])
   const bar = useRef<HTMLDivElement>(null)
+  usePinnedToolbar(bar)
+  const origin = useRef<Place | null>(null)
   const [current, open] = useState<number | null>(null)
-  const [back, remember] = useState<(Place & { zoom: number; scroll: number }) | null>(null)
+  const [back, remember] = useState<Place | null>(null)
   const [zoom, setZoom] = useState(100)
   const anchor = useRef<Place | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -88,15 +82,13 @@ export function Reader({
     const toolbar = bar.current
     if (!place || !toolbar) return
     anchor.current = null
-    const rect = document.getElementById("sheet-" + place.page)!.getBoundingClientRect()
-    toolbar.closest("main")!.scrollTop +=
-      rect.top + rect.height * place.fraction - toolbar.getBoundingClientRect().bottom - 16
-  }, [zoom])
+    restore(toolbar, place)
+  }, [zoom, back])
   function savePlace() {
-    remember({ ...position(bar.current!), zoom, scroll: bar.current!.closest("main")!.scrollTop })
+    remember(position(bar.current!))
   }
   function choose(page: number, q: string) {
-    savePlace()
+    remember(origin.current ?? position(bar.current!))
     destination.current = page
     open(null)
     requestAnimationFrame(() => {
@@ -110,89 +102,86 @@ export function Reader({
   function returnToPage() {
     if (!back) return
     const sheet = document.getElementById("sheet-" + back.page)!
-    const toolbar = bar.current!
-    const rect = sheet.getBoundingClientRect()
-    const main = toolbar.closest("main")!
-    main.scrollTop =
-      zoom === back.zoom
-        ? back.scroll
-        : main.scrollTop + rect.top + rect.height * back.fraction - toolbar.getBoundingClientRect().bottom - 16
+    anchor.current = back
     sheet.focus({ preventScroll: true })
     CSS.highlights?.delete("album-match")
     remember(null)
   }
   return (
     <>
-      <div
-        ref={bar}
-        className="sticky top-0 z-10 mt-3 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-sm"
-      >
-        <div className="flex min-w-0 flex-1 basis-full items-center gap-2 lg:basis-64">
-          <ReaderSearch index={index} choose={choose} />
-          <Button
-            ref={trigger}
-            aria-expanded={drawer}
-            aria-haspopup="dialog"
-            aria-label="Оглавление и поиск"
-            title="Открыть оглавление"
-            className="shrink-0 2xl:absolute 2xl:left-full 2xl:ml-3 2xl:shadow-md"
-            onClick={() => {
-              destination.current = null
-              open(position(bar.current!).page)
-            }}
-          >
-            <ChevronLeft />
-            <List />
-            <span className="hidden sm:inline 2xl:hidden min-[1700px]:inline">Оглавление</span>
-          </Button>
-        </div>
-        <div role="group" aria-label="Масштаб листов" className="flex items-center rounded-md border">
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={zoom <= 75}
-            aria-label="Уменьшить листы"
-            onClick={() => changeZoom(Math.max(75, zoom - 25))}
-          >
-            <Minus />
-          </Button>
-          <input
-            type="range"
-            min={75}
-            max={200}
-            step={5}
-            value={zoom}
-            aria-label="Масштаб листов в процентах"
-            aria-valuetext={zoom + "%"}
-            className="w-16 cursor-pointer accent-primary"
-            onChange={(e) => changeZoom(Number(e.target.value))}
-          />
-          <Button
-            variant="ghost"
-            title="Вернуть масштаб 100%"
-            aria-label={"Сбросить масштаб листов, сейчас " + zoom + "%"}
-            className="w-14 px-1 tabular-nums"
-            onClick={() => changeZoom(100)}
-          >
-            {zoom}%
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={zoom >= 200}
-            aria-label="Увеличить листы"
-            onClick={() => changeZoom(Math.min(200, zoom + 25))}
-          >
-            <Plus />
-          </Button>
-        </div>
-        {back && (
-          <Button variant="outline" size="sm" onClick={returnToPage}>
-            <ArrowLeft />К стр. {back.page}
-          </Button>
-        )}
-        <div className="flex min-w-0 flex-wrap gap-2 max-lg:w-full [&_button]:max-lg:grow [&_button]:max-sm:px-2 [&_button]:max-sm:text-xs">
-          {actions}
+      <div className="mt-3">
+        <div
+          ref={bar}
+          className="relative z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-sm"
+        >
+          <div className="flex min-w-0 flex-1 basis-full items-center gap-2 lg:basis-64">
+            <ReaderSearch index={index} choose={choose} />
+            <Button
+              ref={trigger}
+              aria-expanded={drawer}
+              aria-haspopup="dialog"
+              aria-label="Оглавление и поиск"
+              title="Открыть оглавление"
+              className="shrink-0 2xl:absolute 2xl:left-full 2xl:ml-3 2xl:shadow-md"
+              onClick={() => {
+                destination.current = null
+                origin.current = position(bar.current!)
+                open(origin.current.page)
+              }}
+            >
+              <ChevronLeft />
+              <List />
+              <span className="hidden sm:inline 2xl:hidden min-[1700px]:inline">Оглавление</span>
+            </Button>
+          </div>
+          <div role="group" aria-label="Масштаб листов" className="flex items-center rounded-md border">
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={zoom <= 75}
+              aria-label="Уменьшить листы"
+              onClick={() => changeZoom(Math.max(75, zoom - 25))}
+            >
+              <Minus />
+            </Button>
+            <input
+              type="range"
+              min={75}
+              max={200}
+              step={5}
+              value={zoom}
+              aria-label="Масштаб листов в процентах"
+              aria-valuetext={zoom + "%"}
+              className="w-16 cursor-pointer accent-primary"
+              onChange={(e) => changeZoom(Number(e.target.value))}
+            />
+            <Button
+              variant="ghost"
+              title="Вернуть масштаб 100%"
+              aria-label={"Сбросить масштаб листов, сейчас " + zoom + "%"}
+              className="w-14 px-1 tabular-nums"
+              onClick={() => changeZoom(100)}
+            >
+              {zoom}%
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={zoom >= 200}
+              aria-label="Увеличить листы"
+              onClick={() => changeZoom(Math.min(200, zoom + 25))}
+            >
+              <Plus />
+            </Button>
+          </div>
+          {back && (
+            <Button variant="outline" size="sm" onClick={returnToPage}>
+              <ArrowLeft />К стр. {back.page}
+            </Button>
+          )}
+          <div className="flex min-w-0 flex-wrap gap-2 max-lg:w-full [&_button]:max-lg:grow [&_button]:max-sm:px-2 [&_button]:max-sm:text-xs">
+            {actions}
+          </div>
         </div>
       </div>
       {intro}
@@ -235,6 +224,8 @@ export function Reader({
                 ? document.getElementById("sheet-" + destination.current)
                 : trigger.current
               target?.focus({ preventScroll: true })
+              if (!destination.current && origin.current && bar.current) restore(bar.current, origin.current)
+              origin.current = null
             }}
             className={
               styles.drawer +
