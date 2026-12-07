@@ -6,8 +6,10 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "@/hooks/use-toast"
-import { album, normalize, subject, type Sheet, type Remark, type Review } from "@/lib/contact-network/model"
+import { album, subject, type Sheet, type Remark, type Review } from "@/lib/contact-network/model"
 import { useQuickTools } from "@/components/quick-tools/quick-tools-provider"
+import { indexSheet, searchSheets } from "@/lib/contact-network/search"
+import { reviewRefresh } from "./review-refresh"
 import { Content } from "./sheet"
 import { Compose, Drawing, Entries, Registry } from "./remarks"
 import { failure, useRequest } from "./client"
@@ -16,12 +18,9 @@ type Panel =
   | { mode: "index" | "registry" }
   | { mode: "write"; page: number | null }
   | { mode: "drawing"; page: number; figure: number; highlight?: string }
-function Index({ pages, go }: { pages: Sheet[]; go: (n: number) => void }) {
+function Index({ index, go }: { index: ReturnType<typeof indexSheet>[]; go: (n: number) => void }) {
   const [query, search] = useState("")
-  const q = normalize(query)
-  const visible = pages
-    .filter((p) => String(p.number) === q || normalize([p.title, p.group, p.search].join(" ")).includes(q))
-    .sort((a, b) => Number(String(b.number) === q) - Number(String(a.number) === q))
+  const visible = searchSheets(index, query)
   return (
     <>
       <Input
@@ -58,32 +57,54 @@ export function Album({ pages }: { pages: Sheet[] }) {
   useLayoutEffect(() => {
     if (open) return registerDialog?.(dialogId)
   }, [open, registerDialog, dialogId])
-  const request = useRequest(),
-    generation = useRef(0)
-  const load = useCallback(async () => {
-    const id = ++generation.current
-    try {
-      const result = await request<Review>(album.api)
-      if (id === generation.current) {
-        setReview(result)
-        report("")
+  const request = useRequest()
+  const reload = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    let generation = 0
+    const refresh = reviewRefresh(async () => {
+      const id = ++generation
+      try {
+        const result = await request<Review>(album.api)
+        if (id === generation) {
+          setReview(result)
+          report("")
+        }
+      } catch (e) {
+        if (id === generation) {
+          setReview(null)
+          report(failure(e))
+        }
       }
-    } catch (e) {
-      if (id === generation.current) {
-        setReview(null)
-        report(failure(e))
-      }
+    })
+    reload.current = refresh.now
+    refresh.now()
+    window.addEventListener("focus", refresh.resume)
+    window.addEventListener("pageshow", refresh.resume)
+    return () => {
+      generation++
+      reload.current = null
+      refresh.cancel()
+      window.removeEventListener("focus", refresh.resume)
+      window.removeEventListener("pageshow", refresh.resume)
     }
   }, [request])
+  // A fresh navigation can reset the native fragment scroll during hydration.
+  // Wait for notes above the target and font metrics to settle before aligning it.
+  const ready = review !== null || !!error
   useEffect(() => {
-    void load()
-    window.addEventListener("focus", load)
-    window.addEventListener("pageshow", load)
+    const hash = window.location.hash
+    if (!ready || !/^#sheet-\d+$/.test(hash)) return
+    let cancelled = false
+    void document.fonts.ready.then(() => {
+      if (!cancelled && window.location.hash === hash) {
+        document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" })
+      }
+    })
     return () => {
-      window.removeEventListener("focus", load)
-      window.removeEventListener("pageshow", load)
+      cancelled = true
     }
-  }, [load])
+  }, [ready])
+  const index = useMemo(() => pages.map(indexSheet), [pages])
   const byPage = useMemo(() => {
     const map = new Map<number, Remark[]>()
     for (const r of review?.items ?? []) {
@@ -108,7 +129,7 @@ export function Album({ pages }: { pages: Sheet[] }) {
   function saved() {
     show(null)
     toast({ title: "Замечание отправлено" })
-    void load()
+    reload.current?.()
   }
   const write = useCallback((page: number | null) => show({ mode: "write", page }), [])
   const sheets = useMemo(
@@ -164,7 +185,7 @@ export function Album({ pages }: { pages: Sheet[] }) {
         </Button>
         <Button
           onClick={() => {
-            void load()
+            reload.current?.()
             show({ mode: "registry" })
           }}
         >
@@ -175,7 +196,7 @@ export function Album({ pages }: { pages: Sheet[] }) {
       </div>
       {error && (
         <p role="alert">
-          Замечания недоступны. {error} <Button onClick={() => void load()}>Повторить</Button>
+          Замечания недоступны. {error} <Button onClick={() => reload.current?.()}>Повторить</Button>
         </p>
       )}
       <section id="sheet-0" className="scroll-mt-48 space-y-2">
@@ -226,7 +247,7 @@ export function Album({ pages }: { pages: Sheet[] }) {
                   ? "С. " + panel.page + " · " + pages[panel.page - 1].figures[panel.figure].label
                   : album.title}
             </DialogDescription>
-            {panel.mode === "index" && <Index pages={pages} go={go} />}
+            {panel.mode === "index" && <Index index={index} go={go} />}
             {panel.mode === "registry" &&
               (error ? (
                 <p role="alert">{error}</p>

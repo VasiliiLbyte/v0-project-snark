@@ -16,7 +16,7 @@ export type Sheet = {
   title: string
   group: string
   color: string
-  search: string
+  spaces?: number[]
   figures: Figure[]
   body: Block
 }

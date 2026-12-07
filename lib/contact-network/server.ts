@@ -1,5 +1,6 @@
 import "server-only"
 import { and, desc, eq, exists, inArray, or, sql } from "drizzle-orm"
+import { createReadWindow } from "@/lib/audit/read-window"
 import { AuthError } from "@/lib/auth/request-auth"
 import { isMockDb } from "@/lib/config/mode"
 import { db } from "@/lib/db/client"
@@ -34,7 +35,11 @@ export async function viewAlbum(userId: string) {
   await active(userId)
   await db.insert(auditLogs).values(audit(userId, "view"))
 }
+const recentReads = createReadWindow(10 * 60_000)
 export async function readReview(userId: string) {
+  return recentReads(document + ":" + userId, (shouldLog) => readForUser(userId, shouldLog))
+}
+async function readForUser(userId: string, shouldLog: (mode: string) => boolean) {
   await active(userId)
   return db.transaction(async (tx) => {
     const allowed = tx
@@ -66,7 +71,8 @@ export async function readReview(userId: string) {
         ),
       )
       .orderBy(desc(remarks.createdAt), desc(remarks.id))
-    await tx.insert(auditLogs).values(audit(userId, all ? "read_all" : "read_own"))
+    const action = all ? "read_all" : "read_own"
+    if (shouldLog(action)) await tx.insert(auditLogs).values(audit(userId, action))
     return {
       all,
       items: rows.map(({ last, first, middle, ...row }) => ({

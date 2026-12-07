@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { NextResponse, type NextRequest } from "next/server"
 import { z } from "zod"
+import { createReadWindow } from "@/lib/audit/read-window"
 import { writeAuditLog } from "@/lib/audit/log"
 import { AuthError, requireAuth } from "@/lib/auth/request-auth"
 import { isMockDb } from "@/lib/config/mode"
@@ -15,16 +16,15 @@ const mockSeen = new Map<string, number>()
 const activeAccount = and(eq(users.isActive, true), eq(users.mustChangePassword, false))
 
 // Group repeated reads of the same visible list into one audit entry per 15 minutes.
-const recentReads = new Map<string, number>()
+const recentReads = createReadWindow(15 * 60_000)
 async function auditRead(userId: string, ids: string[]) {
   if (!ids.length) return
   const resourceId = ids.sort().join(",")
   const key = userId + ":" + resourceId
-  const now = Date.now()
-  if ((recentReads.get(key) ?? 0) > now) return
-  if (recentReads.size >= 5000) recentReads.clear()
-  recentReads.set(key, now + 900_000)
-  await writeAuditLog({ userId, action: "employees:activity:read", resourceType: "users", resourceId, statusCode: 200 })
+  const action = "employees:activity:read"
+  await recentReads(key, async (shouldLog) => {
+    if (shouldLog(action)) await writeAuditLog({ userId, action, resourceType: "users", resourceId, statusCode: 200 })
+  })
 }
 
 export async function POST(request: NextRequest) {
