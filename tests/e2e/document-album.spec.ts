@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { checkReader, checkDrawing } from "./helpers/album-reader"
 import { randomUUID } from "node:crypto"
 import { credentialsFor, loginViaApi } from "./helpers/auth"
 import { album } from "../../lib/contact-network/model"
@@ -28,7 +29,7 @@ for (const browserName of ["chromium", "webkit"] as const)
         test.setTimeout(120000)
         const viewport = { width, height: width === 375 ? 812 : 1080 }
         const [admin, author, reader] = await Promise.all(
-          ["admin", "department_head", "second_department_head"].map(() => browser.newContext({ viewport, baseURL })),
+          ["admin", "department_head", "second_department_head"].map(() => browser.newContext({ viewport, baseURL, hasTouch: width === 375 })),
         )
         const id = randomUUID(),
           shot = browserName + "-" + width
@@ -67,6 +68,7 @@ for (const browserName of ["chromium", "webkit"] as const)
           await direct.close()
           await p.goto(album.path + "#sheet-112")
           await expect(p.locator("#sheet-112")).toBeInViewport()
+          await checkReader(p, shot, layout)
           await p.goto(album.path + "#sheet-2")
           await p.locator('#sheet-2 a[href="#sheet-10"]').click()
           await expect(p.locator("#sheet-10")).toBeInViewport()
@@ -122,6 +124,7 @@ for (const browserName of ["chromium", "webkit"] as const)
           const box = (await surface.boundingBox())!
           await surface.click({ position: { x: box.width * 0.3, y: box.height * 0.4 } })
           await layout(p, shot + "-point")
+          await checkDrawing(p, shot, layout)
           await send(id + " private")
           await expect(sheet.getByText(id + " private", { exact: true })).toBeVisible()
           const own = await (await author.request.get(album.api)).json()

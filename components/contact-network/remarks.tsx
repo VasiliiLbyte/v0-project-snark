@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Illustration } from "./illustration"
+import { DrawingViewer } from "./drawing-viewer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -15,7 +15,6 @@ import {
   type Remark,
 } from "@/lib/contact-network/model"
 import { failure, useRequest } from "./client"
-import { Pin } from "./sheet"
 
 const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short" })
 const field = "w-full rounded-md border bg-card p-2 text-sm"
@@ -170,7 +169,7 @@ export function Compose({ target, saved }: { target: Target; saved: () => void }
     </form>
   )
 }
-const clamp = (n: number) => Math.max(0, Math.min(1, n))
+
 export function Drawing({
   page,
   figure,
@@ -184,60 +183,21 @@ export function Drawing({
   highlight?: string
   saved: () => void
 }) {
-  const [zoom, scale] = useState(1),
-    [mark, setMark] = useState<Point | null>(null),
+  const [mark, setMark] = useState<Point | null>(null),
     [selected, select] = useState(highlight)
   const image = page.figures[figure]
   const notes = items.filter((r) => r.point?.figure === figure)
   const current = notes.find((r) => r.id === selected)
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={zoom === 1} onClick={() => scale(zoom - 1)}>
-          Уменьшить
-        </Button>
-        <Button variant="outline" disabled={zoom === 4} onClick={() => scale(zoom + 1)}>
-          Увеличить
-        </Button>
-        <Button onClick={() => setMark(mark ? null : { figure, x: 0.5, y: 0.5 })}>
-          {mark ? "Убрать метку" : "Указать место"}
-        </Button>
-      </div>
-      {mark && (
-        <p className="text-sm">Нажмите на нужное место рисунка или переместите оранжевую метку стрелками клавиатуры.</p>
-      )}
-      <div className="min-w-0 max-h-[46vh] overflow-auto rounded-lg border bg-white">
-        <button
-          type="button"
-          disabled={!mark}
-          aria-label="Положение метки"
-          className="relative mx-auto block disabled:cursor-default enabled:cursor-crosshair"
-          style={{ width: zoom * 100 + "%", maxWidth: zoom * Math.min(850, (500 * image.width) / image.height) }}
-          onClick={(e) => {
-            if (!e.detail) return
-            const b = e.currentTarget.getBoundingClientRect()
-            setMark({ figure, x: clamp((e.clientX - b.left) / b.width), y: clamp((e.clientY - b.top) / b.height) })
-          }}
-          onKeyDown={(e) => {
-            if (!mark) return
-            const moves: Record<string, number[]> = {
-              ArrowLeft: [-1, 0],
-              ArrowRight: [1, 0],
-              ArrowUp: [0, -1],
-              ArrowDown: [0, 1],
-            }
-            const delta = moves[e.key]
-            if (delta) {
-              e.preventDefault()
-              setMark({ figure, x: clamp(mark.x + delta[0] / 100), y: clamp(mark.y + delta[1] / 100) })
-            }
-          }}
-        >
-          <Illustration image={image} />
-          {notes.map((r) => r.point && <Pin key={r.id} point={r.point} />)}
-          {mark ? <Pin point={mark} selected /> : current?.point && <Pin point={current.point} selected />}
-        </button>
-      </div>
+      <DrawingViewer
+        image={image}
+        figure={figure}
+        notes={notes}
+        mark={mark}
+        onMark={setMark}
+        selected={current?.point}
+      />
       {mark ? (
         <Compose target={{ page: page.number, point: mark }} saved={saved} />
       ) : (

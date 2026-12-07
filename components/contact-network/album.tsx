@@ -1,51 +1,22 @@
 "use client"
 import Link from "next/link"
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { BookOpen, List, MessageSquarePlus, MessagesSquare } from "lucide-react"
+import { BookOpen, MessageSquarePlus, MessagesSquare } from "lucide-react"
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Reader } from "./reader"
 import { toast } from "@/hooks/use-toast"
 import { album, subject, type Sheet, type Remark, type Review } from "@/lib/contact-network/model"
 import { useQuickTools } from "@/components/quick-tools/quick-tools-provider"
-import { indexSheet, searchSheets } from "@/lib/contact-network/search"
 import { reviewRefresh } from "./review-refresh"
 import { Content } from "./sheet"
 import { Compose, Drawing, Entries, Registry } from "./remarks"
 import { failure, useRequest } from "./client"
 
 type Panel =
-  | { mode: "index" | "registry" }
+  | { mode: "registry" }
   | { mode: "write"; page: number | null }
   | { mode: "drawing"; page: number; figure: number; highlight?: string }
-function Index({ index, go }: { index: ReturnType<typeof indexSheet>[]; go: (n: number) => void }) {
-  const [query, search] = useState("")
-  const visible = searchSheets(index, query)
-  return (
-    <>
-      <Input
-        aria-label="Поиск в альбоме"
-        placeholder="Страница, обозначение или название"
-        value={query}
-        onChange={(e) => search(e.target.value)}
-      />
-      <div className="max-h-[55vh] divide-y overflow-auto">
-        {visible.length === 0
-          ? "Ничего не найдено"
-          : visible.map((p) => (
-              <button
-                key={p.number}
-                className="flex w-full gap-3 p-3 text-left hover:bg-muted"
-                onClick={() => go(p.number)}
-              >
-                <span className="w-9 shrink-0 text-right font-semibold">{p.number}</span>
-                {p.title}
-              </button>
-            ))}
-      </div>
-    </>
-  )
-}
 export function Album({ pages }: { pages: Sheet[] }) {
   const [panel, show] = useState<Panel | null>(null),
     [review, setReview] = useState<Review | null>(null),
@@ -104,7 +75,6 @@ export function Album({ pages }: { pages: Sheet[] }) {
       cancelled = true
     }
   }, [ready])
-  const index = useMemo(() => pages.map(indexSheet), [pages])
   const byPage = useMemo(() => {
     const map = new Map<number, Remark[]>()
     for (const r of review?.items ?? []) {
@@ -149,11 +119,13 @@ export function Album({ pages }: { pages: Sheet[] }) {
               <span>{page.group || "Макет M3"}</span>
               <span className="shrink-0">С. {page.number}</span>
             </header>
-            <Content
-              page={page}
-              items={items}
-              open={(figure) => show({ mode: "drawing", page: page.number, figure })}
-            />
+            <div data-sheet-content>
+              <Content
+                page={page}
+                items={items}
+                open={(figure) => show({ mode: "drawing", page: page.number, figure })}
+              />
+            </div>
             <footer className="mt-6 space-y-3 border-t pt-4">
               <Button variant="outline" onClick={() => write(page.number)}>
                 <MessageSquarePlus />
@@ -171,54 +143,56 @@ export function Album({ pages }: { pages: Sheet[] }) {
       <Link href="/documents" className="text-sm underline">
         Документы
       </Link>
-      <div className="sticky top-0 z-10 mt-3 flex flex-wrap gap-2 [&_button]:max-sm:grow [&_button]:max-sm:px-2 [&_button]:max-sm:text-xs rounded-lg border bg-card p-2 shadow-sm">
-        <Button variant="outline" onClick={() => show({ mode: "index" })}>
-          <List />
-          <span className="sr-only sm:not-sr-only">Оглавление и поиск</span>
-          <span className="sm:hidden" aria-hidden>
-            Поиск
-          </span>
-        </Button>
-        <Button variant="outline" onClick={() => write(null)}>
-          <MessageSquarePlus />
-          Общее замечание
-        </Button>
-        <Button
-          onClick={() => {
-            reload.current?.()
-            show({ mode: "registry" })
-          }}
-        >
-          <MessagesSquare />
-          {title}
-          <span data-feedback-private>{review ? " · " + review.items.length : ""}</span>
-        </Button>
-      </div>
-      {error && (
-        <p role="alert">
-          Замечания недоступны. {error} <Button onClick={() => reload.current?.()}>Повторить</Button>
-        </p>
-      )}
-      <section id="sheet-0" className="scroll-mt-48 space-y-2">
-        <p className="flex items-center gap-2 text-sm">
-          <BookOpen className="size-5" />
-          Макет {album.edition} от {album.date} · Страниц в альбоме — {pages.length}
-        </p>
-        <p className="text-sm">
-          Оставьте замечание к странице или откройте рисунок, чтобы отметить точное место. Пустые поля означают, что
-          данных нет или источники расходятся.
-        </p>
-        {byPage.has(0) && (
-          <details data-feedback-private className="rounded-lg border bg-card p-3">
-            <summary className="cursor-pointer font-semibold">
-              Замечания к альбому в целом · {byPage.get(0)?.length}
-            </summary>
-            <Entries inline items={byPage.get(0) ?? []} select={select} />
-          </details>
-        )}
-      </section>
-
-      {sheets}
+      <Reader
+        pages={pages}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => write(null)}>
+              <MessageSquarePlus />
+              Общее замечание
+            </Button>
+            <Button
+              onClick={() => {
+                reload.current?.()
+                show({ mode: "registry" })
+              }}
+            >
+              <MessagesSquare />
+              {title}
+              <span data-feedback-private>{review ? " · " + review.items.length : ""}</span>
+            </Button>
+          </>
+        }
+        intro={
+          <>
+            {error && (
+              <p role="alert">
+                Замечания недоступны. {error} <Button onClick={() => reload.current?.()}>Повторить</Button>
+              </p>
+            )}
+            <section id="sheet-0" className="scroll-mt-48 space-y-2">
+              <p className="flex items-center gap-2 text-sm">
+                <BookOpen className="size-5" />
+                Макет {album.edition} от {album.date} · Страниц в альбоме — {pages.length}
+              </p>
+              <p className="text-sm">
+                Оставьте замечание к странице или откройте рисунок, чтобы отметить точное место. Пустые поля означают,
+                что данных нет или источники расходятся.
+              </p>
+              {byPage.has(0) && (
+                <details data-feedback-private className="rounded-lg border bg-card p-3">
+                  <summary className="cursor-pointer font-semibold">
+                    Замечания к альбому в целом · {byPage.get(0)?.length}
+                  </summary>
+                  <Entries inline items={byPage.get(0) ?? []} select={select} />
+                </details>
+              )}
+            </section>
+          </>
+        }
+      >
+        {sheets}
+      </Reader>
       <Dialog
         open={!!panel}
         onOpenChange={(v) => {
@@ -232,13 +206,7 @@ export function Album({ pages }: { pages: Sheet[] }) {
             className="max-h-[90dvh] min-w-0 grid-cols-[minmax(0,1fr)] overflow-y-auto p-4 sm:max-w-3xl sm:p-6"
           >
             <DialogTitle className="pr-8 wrap-anywhere">
-              {panel.mode === "index"
-                ? "Оглавление и поиск"
-                : panel.mode === "registry"
-                  ? title
-                  : panel.mode === "write"
-                    ? "Оставить замечание"
-                    : "Рисунок"}
+              {panel.mode === "registry" ? title : panel.mode === "write" ? "Оставить замечание" : "Рисунок"}
             </DialogTitle>
             <DialogDescription className="wrap-anywhere">
               {panel.mode === "write"
@@ -247,7 +215,6 @@ export function Album({ pages }: { pages: Sheet[] }) {
                   ? "С. " + panel.page + " · " + pages[panel.page - 1].figures[panel.figure].label
                   : album.title}
             </DialogDescription>
-            {panel.mode === "index" && <Index index={index} go={go} />}
             {panel.mode === "registry" &&
               (error ? (
                 <p role="alert">{error}</p>

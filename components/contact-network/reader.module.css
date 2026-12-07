@@ -1,0 +1,42 @@
+.pages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.pages article[id] {
+  scroll-margin-top: 12rem;
+}
+.pages article > [data-sheet-content] {
+  zoom: var(--sheet-zoom);
+}
+.pages article > [data-sheet-content] :is([data-block="zone"], [data-block="grid"], [data-block="mont"]) {
+  min-width: 0;
+}
+.pages ::highlight(album-match) {
+  background-color: #ffe498;
+  color: #16223b;
+}
+@media (min-width: 64rem) {
+  .pages article[id] {
+    scroll-margin-top: 7rem;
+  }
+}
+@keyframes reveal {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+.drawer[data-state="open"] {
+  animation: reveal 180ms ease-out;
+}
+.drawer[data-state="closed"] {
+  animation: reveal 140ms ease-in reverse;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer[data-state] {
+    animation: none;
+  }
+}

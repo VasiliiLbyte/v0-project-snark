@@ -1,8 +1,8 @@
 import { normalize, type Block, type Sheet } from "./model"
 
-function bodyText(block: Block): string {
+function bodyText(block: Block, separator = ""): string {
   if (typeof block === "string") return block
-  return "children" in block ? block.children.map(bodyText).join("") : ""
+  return "children" in block ? block.children.map((child) => bodyText(child, separator)).join(separator) : ""
 }
 
 // The HTML importer skipped whitespace-only text nodes. Preserve precisely those
@@ -32,6 +32,7 @@ export function indexSheet(page: Sheet) {
   return {
     number: page.number,
     title: page.title,
+    preview: bodyText(page.body, " ").replace(/\s+/g, " ").trim(),
     text: normalize([page.title, page.group, restored + text.slice(start)].join(" ")),
   }
 }
@@ -39,6 +40,6 @@ export function indexSheet(page: Sheet) {
 export function searchSheets(index: ReturnType<typeof indexSheet>[], query: string) {
   const q = normalize(query)
   return index
-    .filter((p) => String(p.number) === q || p.text.includes(q))
+    .filter((p) => String(p.number) === q || p.text.includes(q) || normalize(p.preview).includes(q))
     .sort((a, b) => Number(String(b.number) === q) - Number(String(a.number) === q))
 }
