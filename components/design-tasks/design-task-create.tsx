@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { designTaskErrorMessage, requestDesignTask, uploadDesignTaskFiles } from "@/lib/design-tasks/client"
 import type { DesignTaskPerson } from "@/types/design-tasks"
 
-export function DesignTaskCreate({ people, onCreated }: { people: DesignTaskPerson[]; onCreated: (id: string) => void }) {
+export function DesignTaskCreate({ authorName, people, onCreated }: { authorName: string; people: DesignTaskPerson[]; onCreated: (id: string) => void }) {
   const [open, setOpen] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const [saving, setSaving] = useState(false)
@@ -54,7 +54,7 @@ export function DesignTaskCreate({ people, onCreated }: { people: DesignTaskPers
       <DialogContent closeLabel="Закрыть форму" className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Новая задача</DialogTitle>
-          <DialogDescription>После сохранения задача появится в очереди конструктора.</DialogDescription>
+          <DialogDescription>Постановщик — {authorName}. Задача появится в очереди выбранного конструктора.</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(event) => void submit(event)}>
           <fieldset disabled={saving} className="min-w-0 space-y-4">
@@ -63,8 +63,8 @@ export function DesignTaskCreate({ people, onCreated }: { people: DesignTaskPers
               <Input id="design-task-title" name="title" required maxLength={200} />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="design-task-description">Описание</Label>
-              <Textarea id="design-task-description" name="description" rows={4} maxLength={8000} />
+              <Label htmlFor="design-task-description">Суть задачи</Label>
+              <Textarea id="design-task-description" name="description" rows={4} maxLength={8000} placeholder="Что нужно сделать и какой результат ожидается?" />
             </div>
             <DesignTaskAssigneeField id="design-task-assignee" people={people} disabled={saving} />
             <DesignTaskDateField />

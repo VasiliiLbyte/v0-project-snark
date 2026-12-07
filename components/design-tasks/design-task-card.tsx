@@ -19,8 +19,23 @@ export function designTaskDateLabel(value: string | null): string {
   return value ? value.split("-").reverse().join(".") : "—"
 }
 
-export function DesignTaskCard({ task, href, showAssignee = false, children }: {
-  task: DesignTaskSummary; href: string; showAssignee?: boolean; children?: React.ReactNode;
+export function DesignTaskParticipants({ task }: { task: DesignTaskSummary }) {
+  return (
+    <>
+      <div className="min-w-0">
+        <dt className="text-xs text-foreground/70">Постановщик</dt>
+        <dd className="wrap-anywhere">{task.authorName}</dd>
+      </div>
+      <div className="min-w-0">
+        <dt className="text-xs text-foreground/70">Исполнитель</dt>
+        <dd className="wrap-anywhere">{task.assigneeId ? task.assigneeName : "Исполнитель недоступен"}</dd>
+      </div>
+    </>
+  )
+}
+
+export function DesignTaskCard({ task, href, children }: {
+  task: DesignTaskSummary; href: string; children?: React.ReactNode;
 }) {
   return (
     <Card className="min-w-0 gap-2 rounded-lg py-3 px-3 shadow-none">
@@ -32,7 +47,9 @@ export function DesignTaskCard({ task, href, showAssignee = false, children }: {
         className="rounded-sm text-sm font-semibold text-primary wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-ring">
         {task.title}
       </Link>
-      {showAssignee && <p className="text-sm wrap-anywhere">{task.assigneeId ? task.assigneeName : "Исполнитель недоступен"}</p>}
+      <dl className="grid gap-2 text-sm">
+        <DesignTaskParticipants task={task} />
+      </dl>
       {task.dueDate && <p className="text-xs text-muted-foreground">К {designTaskDateLabel(task.dueDate)}</p>}
       {children}
     </Card>

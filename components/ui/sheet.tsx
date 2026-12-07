@@ -50,10 +50,12 @@ function SheetContent({
   children,
   side = 'right',
   closeLabel = 'Close',
+  mobileToolsInHeader = false,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left'
   closeLabel?: string
+  mobileToolsInHeader?: boolean
 }) {
   return (
     <SheetPortal>
@@ -79,7 +81,7 @@ function SheetContent({
           <XIcon className="size-4" />
           <span className="sr-only">{closeLabel}</span>
         </SheetPrimitive.Close>
-        <QuickToolsSlot dialog />
+        <QuickToolsSlot dialog mobileInHeader={mobileToolsInHeader} />
       </SheetPrimitive.Content>
     </SheetPortal>
   )

@@ -40,7 +40,7 @@ export default async function DesignTasksPage({ searchParams }: {
         <ArrowLeft className="size-4 shrink-0" aria-hidden="true" /> {WORKSPACE_LABEL}
       </Link>
       <h1 id="design-tasks-heading" tabIndex={-1} className="text-3xl leading-tight text-primary sm:text-4xl">{DESIGN_TASKS_TITLE}</h1>
-      <DesignTaskWorkspace access={{ userId: actor.userId, canAssign: actor.canAssign, canExecute: actor.canExecute }}
+      <DesignTaskWorkspace access={{ userId: actor.userId, name: actor.name, canAssign: actor.canAssign, canExecute: actor.canExecute }}
         board={board} scope={scope} view={query.view} task={detail} taskId={id.success ? id.data : undefined} />
     </div>
   )

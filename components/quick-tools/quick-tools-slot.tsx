@@ -4,7 +4,7 @@ import { useId, useLayoutEffect } from "react"
 import { QuickToolsLauncher } from "@/components/quick-tools/quick-tools-launcher"
 import { useQuickTools } from "@/components/quick-tools/quick-tools-provider"
 
-export function QuickToolsSlot({ dialog = false }: { dialog?: boolean }) {
+export function QuickToolsSlot({ dialog = false, mobileInHeader = false }: { dialog?: boolean; mobileInHeader?: boolean }) {
   const tools = useQuickTools()
   const id = useId()
   const registerDialog = tools?.registerDialog
@@ -18,6 +18,7 @@ export function QuickToolsSlot({ dialog = false }: { dialog?: boolean }) {
   return (
     <QuickToolsLauncher
       inDialog={dialog}
+      mobileInHeader={mobileInHeader}
       position={tools.preferences.position}
       onMove={(position) => tools.updatePreferences({ position })}
       feedbackOpen={tools.feedbackTrigger !== null}

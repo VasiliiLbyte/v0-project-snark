@@ -17,7 +17,7 @@ import {
 const viewLabels: Record<DesignTaskView, string> = { queue: "Очередь", review: "На согласовании", completed: "Выполненные" }
 
 export function DesignTaskWorkspace({ access, board, scope, view, taskId, task }: {
-  access: DesignTaskAccess; board: Board; scope: DesignTaskScope; view: DesignTaskView; taskId?: string; task: DesignTaskDetail | null;
+  access: DesignTaskAccess & { name: string }; board: Board; scope: DesignTaskScope; view: DesignTaskView; taskId?: string; task: DesignTaskDetail | null;
 }) {
   const router = useRouter()
   const candidates = board.people.filter(({ id }) => id !== access.userId)
@@ -51,12 +51,12 @@ export function DesignTaskWorkspace({ access, board, scope, view, taskId, task }
             ))}
           </nav>
         </div>
-        {access.canAssign && <DesignTaskCreate people={candidates} onCreated={(id) => router.push(designTasksHref("queue", "team", 1, id), { scroll: false })} />}
+        {access.canAssign && <DesignTaskCreate authorName={access.name} people={candidates} onCreated={(id) => router.push(designTasksHref("queue", "team", 1, id), { scroll: false })} />}
       </header>
       {teamQueue ? <DesignTaskBoard board={board} /> : board.items.length ? (
         <ul className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label={viewLabels[view]}>
           {board.items.map((item) => <li key={item.id} className="min-w-0">
-            <DesignTaskCard task={item} href={designTasksHref(view, scope, board.page, item.id)} showAssignee={scope === "team"} />
+            <DesignTaskCard task={item} href={designTasksHref(view, scope, board.page, item.id)} />
           </li>)}
         </ul>
       ) : <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">Здесь пока нет задач.</p>}

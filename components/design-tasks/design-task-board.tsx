@@ -89,7 +89,7 @@ function TaskLane({ lane, hiddenOnMobile, version }: { lane: Lane; hiddenOnMobil
   return (
     <section aria-label={lane.name} className={cn("w-full min-w-0 shrink-0 space-y-3 rounded-lg border bg-muted/60 p-3 sm:w-72", hiddenOnMobile && "max-sm:hidden")}>
       <div className="min-w-0">
-        <h2 title={lane.name} className="truncate text-base leading-tight text-primary">{lane.name}</h2>
+        <h2 title={lane.name} className="wrap-anywhere text-base leading-tight text-primary">{lane.name}</h2>
         {lane.department && <p title={lane.department} className="mt-1 truncate text-xs text-muted-foreground">{lane.department}</p>}
       </div>
       {lane.canReorder ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>

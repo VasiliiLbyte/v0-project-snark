@@ -75,6 +75,9 @@ test.describe("Задачи конструкторам", () => {
 
       const assigneeId = engineers[0].id
       const begin = { title: "Приоритет одна", assigneeId, description: "Подготовить рабочий чертёж", dueDate: "2030-12-15", requestId: randomUUID() }
+      for (const override of [{ authorId: fixture.authorIds[1] }, { authorName: "Другой сотрудник" }]) {
+        expect((await author.request.post(api, { data: { ...begin, ...override } })).status()).toBe(400)
+      }
       const source = { name: "Исходная модель.step", bytes: Buffer.from("ISO-10303-21;") }
       const original = await stageFile(author.request, source, { requestId: begin.requestId })
       const create = { ...begin, files: [original] }
@@ -82,6 +85,10 @@ test.describe("Задачи конструкторам", () => {
       expect((await json<{ item: { id: string } }>(await author.request.post(api, { data: create }))).item.id).toBe(a)
       const b = (await json<{ item: { id: string } }>(await author.request.post(api, { data: { ...begin, title: "Приоритет две", requestId: randomUUID() } }), 201)).item.id
       const c = (await json<{ item: { id: string } }>(await anotherAuthor.request.post(api, { data: { ...begin, title: "Приоритет три", requestId: randomUUID() } }), 201)).item.id
+      const originalTask = await task(author.request, c)
+      expect(originalTask.authorId).toBe(fixture.authorIds[1])
+      expect(originalTask.authorName).toBe(originalTask.events[0].actorName)
+      expect((await task(anotherAuthor.request, a)).authorId).toBe(fixture.authorIds[0])
       const ids = async () => (await queue(designer.request)).items.filter(({ id }) => [a, b, c].includes(id)).map(({ id }) => id)
       expect(await ids()).toEqual([a, b, c])
       expect((await json<{ items: { entityId: string }[] }>(await designer.request.get("/api/notifications"))).items.some(({ entityId }) => entityId === a)).toBe(true)
@@ -118,6 +125,7 @@ test.describe("Задачи конструкторам", () => {
       await expect(await step(designer.request, b, { action: "submit", version: 4, requestId: submit.requestId, files: [result] })).toBeOK()
       await expect(await step(author.request, b, { action: "approve", version: 5 })).toBeOK()
       const completed = await task(designer.request, b)
+      expect(completed.authorId).toBe(fixture.authorIds[0])
       expect(completed.status).toBe("completed")
       expect(completed.actions).toEqual([])
       expect(completed.events.map(({ kind }) => kind)).toEqual(["created", "start", "submit", "return", "comment", "submit", "approve"])
@@ -126,7 +134,11 @@ test.describe("Задачи конструкторам", () => {
 
       await expect(await step(anotherAuthor.request, c, { action: "reassign", version: 1, assigneeId: engineers[1].id })).toBeOK()
       expect((await designer.request.get(`${api}/${c}`)).status()).toBe(404)
-      expect((await task(anotherDesigner.request, c)).events.map(({ kind }) => kind)).toEqual(["created", "reassign"])
+      const reassigned = await task(anotherDesigner.request, c)
+      expect(reassigned).toMatchObject({
+        authorId: originalTask.authorId, authorName: originalTask.authorName, assigneeId: engineers[1].id,
+      })
+      expect(reassigned.events.map(({ kind }) => kind)).toEqual(["created", "reassign"])
       await expect(await admin.request.put(settings, { data: { authorIds: fixture.authorIds, departmentIds: [] } })).toBeOK()
       expect((await designer.request.get(download)).status()).toBe(403)
       expect((await task(author.request, a)).authorId).toBe(fixture.authorIds[0])
@@ -174,8 +186,9 @@ test.describe("Задачи конструкторам", () => {
       await expect(page.getByRole("heading", { name: "Задачи конструкторам", level: 1 })).toBeVisible()
       const person = (await queue(author.request)).people.find(({ id }) => id === engineers[0].id)!
       const name = `Проектирование приспособления ${randomUUID()}`
+      const description = "Проверить размеры приспособления.\nПодготовить обновлённый чертёж для согласования."
       const secondName = `${name} · вторая задача`
-      const { item: first } = await json<{ item: { id: string } }>(await author.request.post(api, { data: { requestId: randomUUID(), title: name, assigneeId: person.id } }), 201)
+      const { item: first } = await json<{ item: { id: string } }>(await author.request.post(api, { data: { requestId: randomUUID(), title: name, description, assigneeId: person.id } }), 201)
       await json(await author.request.post(api, { data: { requestId: randomUUID(), title: secondName, assigneeId: person.id } }), 201)
 
       await page.setViewportSize({ width: 1920, height: 1080 })
@@ -184,6 +197,8 @@ test.describe("Задачи конструкторам", () => {
       await page.getByRole("button", { name: "Поставить задачу", exact: true }).click()
       const createForm = page.getByRole("dialog", { name: "Новая задача" })
       await createForm.getByLabel("Название задачи").fill(createdInForm)
+      await expect(createForm).toContainText(`Постановщик — ${authorName.lastName} ${authorName.firstName}`)
+      await createForm.getByLabel("Суть задачи").fill(description)
       await createForm.getByLabel("Желаемая дата готовности").fill("2030-12-15")
       await createForm.getByRole("combobox", { name: "Конструктор" }).click()
       await page.getByRole("option", { name: `${person.name} · ${person.department}`, exact: true }).click()
@@ -193,7 +208,13 @@ test.describe("Задачи конструкторам", () => {
       await createForm.getByRole("button", { name: "Поставить задачу", exact: true }).click()
       const createdCard = page.getByRole("dialog", { name: createdInForm, exact: true })
       await expect(createdCard.getByText("15.12.2030", { exact: true })).toBeVisible()
-      if (process.env.DESIGN_TASKS_S3_E2E === "true") await expect(createdCard.getByRole("link", { name: "Модель из формы.step" })).toBeVisible()
+      const brief = createdCard.getByRole("region", { name: "Суть задачи" })
+      await expect(brief).toContainText(description)
+      if (process.env.DESIGN_TASKS_S3_E2E === "true") {
+        await expect(brief.getByRole("link", { name: "Модель из формы.step" })).toBeVisible()
+        await createdCard.getByRole("link", { name: /К исходным файлам/ }).click()
+        await expect(brief).toBeInViewport()
+      }
       await createdCard.getByRole("button", { name: "Закрыть задачу" }).click()
       await expect(createdCard).toBeHidden()
       const lane = page.getByRole("region", { name: person.name, exact: true })
@@ -218,6 +239,10 @@ test.describe("Задачи конструкторам", () => {
           await lane.getByRole("button", { name: `Выше — ${name}`, exact: true }).click()
           await expect(orderedLinks).toHaveText([name, secondName])
         }
+        const card = lane.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) })
+        await expect(card.locator("dt")).toHaveText(["Постановщик", "Исполнитель"])
+        await expect(card.locator("dd").first()).toContainText(`${authorName.lastName} ${authorName.firstName}`)
+        await expect(card.locator("dd").last()).toHaveText(person.name)
         await page.getByRole("button", { name: "Поставить задачу", exact: true }).click()
         const form = page.getByRole("dialog", { name: "Новая задача" })
         await form.getByLabel("Название задачи").fill(name)
@@ -231,6 +256,21 @@ test.describe("Задачи конструкторам", () => {
         await page.goto(`${workspace}?task=${first.id}`)
         const panel = page.getByRole("dialog", { name, exact: true })
         await expect(panel).toBeInViewport({ ratio: 0.99 })
+        const summary = panel.getByRole("region", { name: "Суть задачи" })
+        await expect(summary).toContainText(description)
+        await expect(summary).toBeInViewport()
+        if (viewport.width === 375) {
+          const tools = panel.getByRole("button", { name: "Быстрые инструменты" })
+          const close = panel.getByRole("button", { name: "Закрыть задачу" })
+          await expect(tools).toBeInViewport()
+          const bounds = (await tools.boundingBox())!
+          const closeBounds = (await close.boundingBox())!
+          expect(bounds.y).toBeGreaterThanOrEqual(closeBounds.y + closeBounds.height)
+          expect(bounds.y + bounds.height).toBeLessThan((await summary.boundingBox())!.y)
+          await tools.click({ trial: true })
+        }
+        expect((await summary.boundingBox())!.y).toBeLessThan((await panel.locator("dl").boundingBox())!.y)
+        expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
         await expect(panel.getByRole("button", { name: "Сменить исполнителя" })).toBeVisible()
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
         await panel.getByRole("button", { name: "Закрыть задачу" }).click()
@@ -240,6 +280,7 @@ test.describe("Задачи конструкторам", () => {
       const designerPage = await fixture.designer.newPage()
       await designerPage.goto(`${workspace}?task=${first.id}`)
       const assignedCard = designerPage.getByRole("dialog", { name, exact: true })
+      await expect(assignedCard.getByRole("region", { name: "Суть задачи" })).toContainText(description)
       await assignedCard.getByRole("button", { name: "Отправить на согласование", exact: true }).click()
       await assignedCard.getByLabel("Комментарий к результату").fill("Результат подготовлен в карточке")
       await assignedCard.getByRole("button", { name: "Отправить на согласование", exact: true }).click()

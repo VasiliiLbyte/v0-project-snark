@@ -14,13 +14,14 @@ const inset = 16
 const initialBottomGap = 40
 const dragThreshold = 6
 
-function readBounds() {
+function readBounds(mobileInHeader: boolean) {
   const viewport = window.visualViewport
   const width = viewport?.width ?? document.documentElement.clientWidth
   const height = viewport?.height ?? document.documentElement.clientHeight
   const marginX = Math.max(0, Math.min(inset, (width - launcherSize) / 2))
   const marginY = Math.max(0, Math.min(inset, (height - launcherSize) / 2))
   return {
+    inHeader: mobileInHeader && window.matchMedia("(max-width: 639px)").matches,
     left: (viewport?.offsetLeft ?? 0) + marginX,
     top: (viewport?.offsetTop ?? 0) + marginY,
     width: Math.max(0, width - launcherSize - 2 * marginX),
@@ -31,6 +32,9 @@ function readBounds() {
 type Bounds = ReturnType<typeof readBounds>
 
 function pixels(position: QuickToolsPosition | null, bounds: Bounds) {
+  if (!position && bounds.inHeader) {
+    return { x: bounds.left + bounds.width, y: bounds.top + Math.min(32, bounds.height) }
+  }
   return {
     x: bounds.left + (position?.x ?? 0) * bounds.width,
     y: bounds.top + (position ? position.y * bounds.height : Math.max(0, bounds.height - initialBottomGap)),
@@ -46,6 +50,7 @@ function relative(x: number, y: number, bounds: Bounds): QuickToolsPosition {
 
 interface LauncherProps {
   inDialog: boolean
+  mobileInHeader?: boolean
   position: QuickToolsPosition | null
   onMove: (position: QuickToolsPosition) => void
   feedbackOpen: boolean
@@ -66,7 +71,7 @@ const keyOffsets: Record<string, QuickToolsPosition> = {
   ArrowDown: { x: 0, y: inset },
 }
 
-export function QuickToolsLauncher({ inDialog, position, onMove, feedbackOpen, onFeedback }: LauncherProps) {
+export function QuickToolsLauncher({ inDialog, mobileInHeader = false, position, onMove, feedbackOpen, onFeedback }: LauncherProps) {
   const [bounds, setBounds] = useState<Bounds | null>(null)
   const [preview, setPreview] = useState<QuickToolsPosition | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -82,7 +87,7 @@ export function QuickToolsLauncher({ inDialog, position, onMove, feedbackOpen, o
   useLayoutEffect(() => {
     if (inline) return
     const viewport = window.visualViewport
-    const update = () => setBounds(readBounds())
+    const update = () => setBounds(readBounds(mobileInHeader))
     update()
     window.addEventListener("resize", update)
     viewport?.addEventListener("resize", update)
@@ -92,7 +97,7 @@ export function QuickToolsLauncher({ inDialog, position, onMove, feedbackOpen, o
       viewport?.removeEventListener("resize", update)
       viewport?.removeEventListener("scroll", update)
     }
-  }, [inline])
+  }, [inline, mobileInHeader])
 
   useLayoutEffect(() => {
     if (!layer || !supportsTopLayer || feedbackOpen) return
