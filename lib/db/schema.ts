@@ -759,3 +759,23 @@ export const portalFeedbackEvents = pgTable("portal_feedback_events", {
   replyChanged: boolean("reply_changed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [unique("portal_feedback_events_version_key").on(table.feedbackId, table.version)])
+
+export const documentReviewers = pgTable("document_reviewers", {
+  document: text("document").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+}, table => [primaryKey({ columns: [table.document, table.userId] })])
+
+export const documentRemarks = pgTable("document_remarks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  document: text("document").notNull(),
+  edition: text("edition").notNull(),
+  page: integer("page"),
+  point: jsonb("point").$type<{ figure: number; x: number; y: number }>(),
+  kind: text("kind").notNull(),
+  message: text("message").notNull(),
+  authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  index("document_remarks_edition_idx").on(table.document, table.edition, table.createdAt),
+  index("document_remarks_author_idx").on(table.authorId),
+])

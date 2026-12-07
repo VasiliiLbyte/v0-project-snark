@@ -239,6 +239,13 @@
       "when": 1796395477537,
       "tag": "0033_portal_last_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796635357570,
+      "tag": "0034_document_remarks",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,8 @@
 'use client'
 
+import Link from "next/link"
+import { BookOpen, ArrowRight } from "lucide-react"
+import { album } from "@/lib/contact-network/model"
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from '@/hooks/use-toast'
@@ -329,6 +332,15 @@ export function Documents({ data }: { data: DocumentsData }) {
         )}
       </div>
 
+      <Link href={album.path} className="mb-6 flex items-center gap-4 rounded-xl border bg-card p-5 text-primary shadow-sm hover:border-accent focus-visible:ring-2">
+        <BookOpen className="hidden size-10 shrink-0 sm:block" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm">Интерактивный альбом · Макет {album.edition} от {album.date}</p>
+          <h2 className="my-2 text-xl font-semibold">{album.title}</h2>
+          <p className="inline-flex items-center gap-2 text-sm font-semibold">Открыть альбом <ArrowRight className="size-4" /></p>
+        </div>
+      </Link>
+
       {/* Search and Filter */}
       <Card className="mb-6 p-6">
         <div className="grid gap-4">
@@ -417,7 +429,7 @@ export function Documents({ data }: { data: DocumentsData }) {
       {data.documents.length === 0 && (
         <Card className="p-12 text-center">
           <p className="text-lg text-muted-foreground">
-            Документы не найдены
+            {searchTerm || selectedCategory !== "Все" ? "Документы не найдены" : "Загруженных файлов пока нет"}
           </p>
         </Card>
       )}
