@@ -14,18 +14,16 @@ import {
 } from "@/lib/db/schema"
 import { formatFullName } from "@/lib/portal-data/format-name"
 import { remarkSchema, reviewersSchema } from "@/lib/validators/document-remarks"
-import { pages } from "./content"
-import { album } from "./model"
+import type { DocumentContent } from "./content"
 import { buildExport } from "./export"
 
-const document = album.id
-const scope = eq(grants.document, document)
+const scope = (document: string) => eq(grants.document, document)
 const names = { last: users.lastName, first: users.firstName, middle: employeeProfiles.middleName }
-function audit(userId: string, action: string, resourceId = document) {
+function audit(document: string, userId: string, action: string, resourceId = document) {
   return { userId, action: "document." + action, resourceType: document, resourceId, statusCode: 200 }
 }
 function requireDatabase() {
-  if (isMockDb()) throw new AuthError("Альбом доступен на стенде с PostgreSQL", 503, "NO_DB")
+  if (isMockDb()) throw new AuthError("Документ доступен на стенде с PostgreSQL", 503, "NO_DB")
 }
 function activeUser(id: string) {
   return and(eq(users.id, id), eq(users.isActive, true), eq(users.mustChangePassword, false))
@@ -35,24 +33,27 @@ export async function active(id: string) {
   const [person] = await db.select({ id: users.id }).from(users).where(activeUser(id))
   if (!person) throw new AuthError("Нет доступа", 403, "FORBIDDEN")
 }
-export async function viewAlbum(userId: string) {
+export async function viewAlbum(document: string, userId: string) {
   await active(userId)
-  await db.insert(auditLogs).values(audit(userId, "view"))
+  await db.insert(auditLogs).values(audit(document, userId, "view"))
 }
 const recentReads = createReadWindow(10 * 60_000)
-export async function readReview(userId: string) {
-  return recentReads(document + ":" + userId, (shouldLog) => readForUser(userId, shouldLog))
+export async function readReview(source: DocumentContent, userId: string) {
+  const document = source.doc.id
+  return recentReads(document + ":" + userId, (shouldLog) => readForUser(source, userId, shouldLog))
 }
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 // Hold the grant and active account through selection and audit, including concurrent revocation.
-async function selectReview(tx: Transaction, userId: string, requireAll: boolean) {
+async function selectReview(tx: Transaction, source: DocumentContent, userId: string, requireAll: boolean) {
+  const { doc: album } = source
+  const document = album.id
   const [person] = await tx.select({ id: users.id }).from(users).where(activeUser(userId)).for("share")
   if (!person) throw new AuthError("Нет доступа", 403, "FORBIDDEN")
   const [grant] = await tx
     .select({ id: grants.userId })
     .from(grants)
-    .where(and(scope, eq(grants.userId, userId)))
+    .where(and(scope(document), eq(grants.userId, userId)))
     .for("share")
   const all = Boolean(grant)
   if (requireAll && !all) throw new AuthError("Для выгрузки нужно право просмотра всех замечаний", 403, "FORBIDDEN")
@@ -89,44 +90,46 @@ async function selectReview(tx: Transaction, userId: string, requireAll: boolean
   }
 }
 
-async function readForUser(userId: string, shouldLog: (mode: string) => boolean) {
+async function readForUser(source: DocumentContent, userId: string, shouldLog: (mode: string) => boolean) {
+  const document = source.doc.id
   requireDatabase()
   return db.transaction(async (tx) => {
-    const review = await selectReview(tx, userId, false)
+    const review = await selectReview(tx, source, userId, false)
     const action = review.all ? "read_all" : "read_own"
-    if (shouldLog(action)) await tx.insert(auditLogs).values(audit(userId, action))
+    if (shouldLog(action)) await tx.insert(auditLogs).values(audit(document, userId, action))
     return review
   })
 }
 
-export async function exportReview(userId: string, origin: string) {
+export async function exportReview(source: DocumentContent, userId: string, origin: string) {
+  const { doc: album, pages } = source
+  const document = album.id
   requireDatabase()
   return db.transaction(async (tx) => {
-    const { items } = await selectReview(tx, userId, true)
-    const { filename, data } = buildExport(pages, items, origin, new Date())
+    const { items } = await selectReview(tx, source, userId, true)
+    const { filename, data } = buildExport(pages, items, origin, new Date(), album)
     const body = JSON.stringify(data, null, 2) + "\n"
-    await tx
-      .insert(auditLogs)
-      .values({
-        ...audit(userId, "remarks_export"),
-        metadata: JSON.stringify({ edition: album.edition, count: data.count }),
-      })
+    await tx.insert(auditLogs).values({
+      ...audit(document, userId, "remarks_export"),
+      metadata: JSON.stringify({ edition: album.edition, count: data.count }),
+    })
     return { filename, body }
   })
 }
-export async function addRemark(userId: string, body: unknown) {
+export async function addRemark(source: DocumentContent, userId: string, body: unknown) {
+  const document = source.doc.id
   await active(userId)
-  const input = remarkSchema(pages).parse(body)
+  const { edition, page, point, kind, message } = remarkSchema(source.pages, source.doc).parse(body)
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(remarks)
-      .values({ ...input, document, authorId: userId })
+      .values({ edition, page, point, kind, message, document, authorId: userId })
       .returning({ id: remarks.id })
-    await tx.insert(auditLogs).values({ ...audit(userId, "remark_create", row.id), statusCode: 201 })
+    await tx.insert(auditLogs).values({ ...audit(document, userId, "remark_create", row.id), statusCode: 201 })
     return row
   })
 }
-export async function settings(userId: string) {
+export async function settings(document: string, userId: string) {
   await active(userId)
   const people = await db
     .select({ id: users.id, ...names, department: departments.name })
@@ -139,8 +142,8 @@ export async function settings(userId: string) {
     .select({ id: grants.userId })
     .from(grants)
     .innerJoin(users, eq(users.id, grants.userId))
-    .where(and(scope, eq(users.isActive, true)))
-  await db.insert(auditLogs).values(audit(userId, "access_read"))
+    .where(and(scope(document), eq(users.isActive, true)))
+  await db.insert(auditLogs).values(audit(document, userId, "access_read"))
   return {
     people: people.map(({ id, last, first, middle, department }) => ({
       id,
@@ -150,7 +153,7 @@ export async function settings(userId: string) {
     ids: selected.map((r) => r.id),
   }
 }
-export async function saveSettings(userId: string, body: unknown) {
+export async function saveSettings(document: string, userId: string, body: unknown) {
   await active(userId)
   const { ids, previous: expected } = reviewersSchema.parse(body)
   await db.transaction(async (tx) => {
@@ -159,7 +162,7 @@ export async function saveSettings(userId: string, body: unknown) {
       .select({ id: grants.userId })
       .from(grants)
       .innerJoin(users, eq(users.id, grants.userId))
-      .where(and(scope, eq(users.isActive, true)))
+      .where(and(scope(document), eq(users.isActive, true)))
     if (current.length !== expected.length || current.some((row) => !expected.includes(row.id)))
       throw new AuthError("Список изменился. Обновите страницу и выберите сотрудников заново.", 409, "STALE")
     const valid = ids.length
@@ -170,10 +173,10 @@ export async function saveSettings(userId: string, body: unknown) {
           .for("share")
       : []
     if (valid.length !== ids.length) throw new AuthError("Выберите действующих сотрудников", 400, "INVALID_USER")
-    const previous = await tx.delete(grants).where(scope).returning({ id: grants.userId })
+    const previous = await tx.delete(grants).where(scope(document)).returning({ id: grants.userId })
     if (ids.length) await tx.insert(grants).values(ids.map((id) => ({ document, userId: id })))
     await tx.insert(auditLogs).values({
-      ...audit(userId, "access_update"),
+      ...audit(document, userId, "access_update"),
       metadata: JSON.stringify({ before: previous.map((r) => r.id), after: ids }),
     })
   })

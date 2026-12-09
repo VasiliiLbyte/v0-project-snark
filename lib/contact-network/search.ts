@@ -31,15 +31,20 @@ export function indexSheet(page: Sheet) {
   }
   return {
     number: page.number,
+    ...(page.code ? { code: page.code } : {}),
     title: page.title,
     preview: bodyText(page.body, " ").replace(/\s+/g, " ").trim(),
-    text: normalize([page.title, page.group, restored + text.slice(start)].join(" ")),
+    text: normalize([page.code ?? "", page.title, page.group, restored + text.slice(start)].join(" ")),
   }
 }
 
+export function exactSheet(p: ReturnType<typeof indexSheet>, q: string) {
+  return p.code ? normalize(p.code) === q || (p.code !== "p0" && Number(q) === p.number - 1) : String(p.number) === q
+}
 export function searchSheets(index: ReturnType<typeof indexSheet>[], query: string) {
   const q = normalize(query)
+  const exact = (p: (typeof index)[number]) => exactSheet(p, q)
   return index
-    .filter((p) => String(p.number) === q || p.text.includes(q) || normalize(p.preview).includes(q))
-    .sort((a, b) => Number(String(b.number) === q) - Number(String(a.number) === q))
+    .filter((p) => exact(p) || p.text.includes(q) || normalize(p.preview).includes(q))
+    .sort((a, b) => Number(exact(b)) - Number(exact(a)))
 }

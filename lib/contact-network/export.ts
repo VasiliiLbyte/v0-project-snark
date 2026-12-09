@@ -1,4 +1,4 @@
-import { album, type Block, type Sheet, type Remark } from "./model"
+import { album as original, sheetId, type DocumentInfo, type Block, type Sheet, type Remark } from "./model"
 
 export type ExportRemark = Omit<Remark, "createdAt"> & { createdAt: Date }
 
@@ -34,7 +34,13 @@ function product(sheet: Sheet, figure?: number) {
   }
 }
 
-export function buildExport(pages: Sheet[], items: ExportRemark[], origin: string, now: Date) {
+export function buildExport(
+  pages: Sheet[],
+  items: ExportRemark[],
+  origin: string,
+  now: Date,
+  album: DocumentInfo = original,
+) {
   const remarks = items.map((item) => {
     const sheet = item.page === null ? null : pages[item.page - 1]
     const point = item.point
@@ -48,11 +54,12 @@ export function buildExport(pages: Sheet[], items: ExportRemark[], origin: strin
       createdAt: item.createdAt.toISOString(),
       author: { id: item.authorId, name: item.authorId ? item.author : null, department: item.department },
       scope: point ? "figure" : sheet ? "page" : "album",
-      page: sheet?.number ?? null,
+      page: sheet?.code ? sheet.number - 1 : (sheet?.number ?? null),
       pageTitle: sheet?.title ?? null,
       group: sheet?.group || null,
-      product: sheet ? product(sheet, point?.figure) : null,
-      url: new URL(album.path + "#sheet-" + (sheet?.number ?? 0), origin).href,
+      ...(album.id !== original.id ? { cardCode: sheet?.code ?? null, products: sheet?.products ?? null } : {}),
+      product: sheet && !sheet.code ? product(sheet, point?.figure) : null,
+      url: new URL(album.path + "#" + (sheet ? sheetId(sheet) : "sheet-0"), origin).href,
       figure:
         point && figure
           ? { number: point.figure + 1, id: figure.id, label: figure.label, x: point.x, y: point.y }
@@ -66,7 +73,7 @@ export function buildExport(pages: Sheet[], items: ExportRemark[], origin: strin
     day: "2-digit",
   }).format(now)
   return {
-    filename: album.id + "-" + album.edition.toLowerCase() + "-remarks-" + day + ".json",
+    filename: album.id + "-" + album.edition.toLowerCase().replace("п", "p") + "-remarks-" + day + ".json",
     data: {
       schemaVersion: 1,
       album: {

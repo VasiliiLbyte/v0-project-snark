@@ -1,11 +1,13 @@
 import Image from "next/image"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
-import { album, type Figure } from "@/lib/contact-network/model"
+import { useDocument } from "./document-context"
+import { type Figure } from "@/lib/contact-network/model"
 
 // Несколько рисунков могут одновременно попасть в область просмотра после истечения сессии.
 let refreshing: Promise<boolean> | undefined
 export function Illustration({ image }: { image: Figure }) {
+  const album = useDocument()
   const { refresh } = useAuth()
   const [attempt, set] = useState(0)
   async function retry() {

@@ -2,24 +2,25 @@ import type { NextRequest } from "next/server"
 import { requireAuth } from "@/lib/auth/request-auth"
 import { respond, headers } from "@/lib/contact-network/http"
 import { active } from "@/lib/contact-network/server"
-import images from "@/lib/contact-network/images.json"
+import { content } from "@/lib/contact-network/content"
 
 const decoded = new Map<string, Uint8Array<ArrayBuffer>>()
 
-export function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export function GET(request: NextRequest, { params }: { params: Promise<{ id: string; documentId: string }> }) {
   return respond(async () => {
     await active(requireAuth(request).userId)
-    const { id } = await params
+    const { id, documentId } = await params
+    const { images } = content(documentId)
     if (!Object.hasOwn(images, id)) return new Response(null, { status: 404, headers })
-    let png = decoded.get(id)
-    if (!png) {
-      png = Buffer.from(images[id as keyof typeof images], "base64")
-      decoded.set(id, png)
+    let bytes = decoded.get(id)
+    if (!bytes) {
+      bytes = Buffer.from(images[id], "base64")
+      decoded.set(id, bytes)
     }
-    return new Response(png, {
+    return new Response(bytes, {
       headers: {
         "Cache-Control": "private, max-age=31536000, immutable",
-        "Content-Type": "image/png",
+        "Content-Type": bytes[0] === 0xff ? "image/jpeg" : "image/png",
         "X-Content-Type-Options": "nosniff",
       },
     })

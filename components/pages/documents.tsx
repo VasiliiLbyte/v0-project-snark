@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { BookOpen, ArrowRight } from "lucide-react"
-import { album } from "@/lib/contact-network/model"
+import { documents } from "@/lib/contact-network/model"
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from '@/hooks/use-toast'
@@ -332,14 +332,21 @@ export function Documents({ data }: { data: DocumentsData }) {
         )}
       </div>
 
-      <Link href={album.path} className="mb-6 flex items-center gap-4 rounded-xl border bg-card p-5 text-primary shadow-sm hover:border-accent focus-visible:ring-2">
-        <BookOpen className="hidden size-10 shrink-0 sm:block" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm">Интерактивный альбом · Макет {album.edition} от {album.date}</p>
-          <h2 className="my-2 text-xl font-semibold">{album.title}</h2>
-          <p className="inline-flex items-center gap-2 text-sm font-semibold">Открыть альбом <ArrowRight className="size-4" /></p>
-        </div>
-      </Link>
+      <section aria-label="Интерактивные документы" className="mb-6 grid gap-4 lg:grid-cols-2">
+        {documents.map(doc => (
+          <Link key={doc.id} href={doc.path} className="flex flex-col gap-3 rounded-xl border bg-card p-5 text-primary shadow-sm hover:border-accent focus-visible:ring-2">
+            <div className="flex items-center gap-2 text-sm">
+              <BookOpen className="size-5 shrink-0" aria-hidden />
+              {"count" in doc ? "Редакция" : "Макет"} {doc.edition} от {doc.date}
+            </div>
+            <h2 className="text-xl font-semibold">{doc.title}</h2>
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>{"count" in doc ? "Карточек для обсуждения · "+doc.count : "Альбом изделий"}</span>
+              <span className="inline-flex items-center gap-2 font-semibold">{"count" in doc ? "Открыть документ" : "Открыть альбом"} <ArrowRight className="size-4" /></span>
+            </div>
+          </Link>
+        ))}
+      </section>
 
       {/* Search and Filter */}
       <Card className="mb-6 p-6">

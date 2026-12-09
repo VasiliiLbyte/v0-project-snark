@@ -1,25 +1,27 @@
 "use client"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
-import { album, normalize, type Person } from "@/lib/contact-network/model"
+import { documents, normalize, type Person, type DocumentInfo } from "@/lib/contact-network/model"
 import { failure, useRequest } from "./client"
 
-export function DocumentAccess({ people, ids }: { people: Person[]; ids: string[] }) {
+export function DocumentAccess({ doc, people, ids }: { doc: DocumentInfo; people: Person[]; ids: string[] }) {
   const [previous, remember] = useState(ids)
   const [selected, set] = useState(ids),
     [query, search] = useState(""),
     [busy, wait] = useState(false),
     [status, report] = useState("")
   const request = useRequest()
+  const router = useRouter()
   const visible = people.filter((p) => normalize(p.name + " " + (p.department ?? "")).includes(normalize(query)))
   async function save() {
     wait(true)
     report("")
     try {
-      await request("/api/admin/document-access", "PUT", { previous, ids: selected })
+      await request("/api/admin/document-access?document=" + doc.id, "PUT", { previous, ids: selected })
       remember(selected)
       report("Права сохранены")
     } catch (e) {
@@ -35,10 +37,30 @@ export function DocumentAccess({ people, ids }: { people: Person[]; ids: string[
       </Link>
       <h1 className="mt-4 text-3xl text-primary">Права в документах</h1>
       <section data-feedback-private className="space-y-4 rounded-xl border bg-card p-5">
-        <h2 className="text-xl font-semibold">{album.title}</h2>
+        <label className="block font-medium">
+          Документ
+          <select
+            className="mt-2 w-full min-w-0 truncate rounded-md border bg-card p-2"
+            value={doc.id}
+            disabled={busy}
+            onChange={(event) => {
+              const changed = selected.length !== previous.length || selected.some((id) => !previous.includes(id))
+              if (changed && !window.confirm("Перейти к другому документу и отменить несохранённые изменения?")) return
+              router.push("/admin/document-access?document=" + event.target.value)
+            }}
+          >
+            {documents.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title} · {item.edition}
+              </option>
+            ))}
+          </select>
+        </label>
+        <h2 className="text-xl font-semibold">{doc.title}</h2>
         <p>
-          Все пользователи портала могут читать альбом и видеть свои замечания. Отметьте сотрудников, которым разрешено
-          читать все замечания. Это правило действует и для администраторов.
+          Все пользователи портала могут читать документ и видеть свои замечания. Отметьте сотрудников, которым
+          разрешено читать все замечания к этому документу и скачивать их в JSON. Это правило действует и для
+          администраторов.
         </p>
         <Input
           aria-label="Поиск сотрудников"

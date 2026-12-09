@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { useQuickTools } from "@/components/quick-tools/quick-tools-provider"
 import { indexSheet } from "@/lib/contact-network/search"
-import type { Sheet } from "@/lib/contact-network/model"
+import { sheetId, sheetLabel, type Sheet } from "@/lib/contact-network/model"
 import { ReaderSearch } from "./reader-search"
 import { position, restore, usePinnedToolbar, type Place } from "./reading-position"
 import styles from "./reader.module.css"
@@ -92,7 +92,7 @@ export function Reader({
     destination.current = page
     open(null)
     requestAnimationFrame(() => {
-      const sheet = document.getElementById("sheet-" + page)
+      const sheet = document.getElementById(sheetId(pages[page - 1]))
       if (!sheet || !bar.current) return
       sheet.scrollIntoView({ block: "start" })
       sheet.focus({ preventScroll: true })
@@ -101,7 +101,7 @@ export function Reader({
   }
   function returnToPage() {
     if (!back) return
-    const sheet = document.getElementById("sheet-" + back.page)!
+    const sheet = document.getElementById(sheetId(pages[back.page - 1]))!
     anchor.current = back
     sheet.focus({ preventScroll: true })
     CSS.highlights?.delete("album-match")
@@ -176,7 +176,8 @@ export function Reader({
           </div>
           {back && (
             <Button variant="outline" size="sm" onClick={returnToPage}>
-              <ArrowLeft />К стр. {back.page}
+              <ArrowLeft />К{" "}
+              {pages[back.page - 1].code === "p0" ? "обзору" : (pages[back.page - 1].code ?? "стр. " + back.page)}
             </Button>
           )}
           <div className="flex min-w-0 flex-wrap gap-2 max-lg:w-full [&_button]:max-lg:grow [&_button]:max-sm:px-2 [&_button]:max-sm:text-xs">
@@ -194,7 +195,7 @@ export function Reader({
             !e.ctrlKey &&
             !e.shiftKey &&
             e.target instanceof Element &&
-            e.target.closest('a[href^="#sheet-"]')
+            e.target.closest('a[href^="#"]')
           ) {
             savePlace()
             CSS.highlights?.delete("album-match")
@@ -221,7 +222,7 @@ export function Reader({
             onCloseAutoFocus={(e) => {
               e.preventDefault()
               const target = destination.current
-                ? document.getElementById("sheet-" + destination.current)
+                ? document.getElementById(sheetId(pages[destination.current - 1]))
                 : trigger.current
               target?.focus({ preventScroll: true })
               if (!destination.current && origin.current && bar.current) restore(bar.current, origin.current)
@@ -234,7 +235,9 @@ export function Reader({
           >
             <DialogTitle className="pr-8">Оглавление</DialogTitle>
             <DialogDescription>
-              Сейчас открыта страница {current} из {pages.length}.
+              {pages[0].code
+                ? "Открыто · " + sheetLabel(pages[current - 1])
+                : "Сейчас открыта страница " + current + " из " + pages.length + "."}
             </DialogDescription>
             <ReaderSearch index={index} current={current} choose={choose} />
             <Button variant="outline" onClick={() => open(null)}>

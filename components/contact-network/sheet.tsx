@@ -58,13 +58,15 @@ export function Content({
       </Fragment>
     ))
     const props = { "data-block": block.kind || undefined }
+    if (block.anchor) return <a href={"#" + block.anchor}>{children}</a>
+    if (block.tag === "td" && block.colSpan) return <td colSpan={block.colSpan}>{children}</td>
     if (block.to)
       return (
         <a {...props} href={"#sheet-" + block.to}>
           {children}
         </a>
       )
-    const tag = block.tag === "h1" ? "h2" : block.tag === "h2" ? "h3" : block.tag
+    const tag = block.tag === "h1" ? (page.code === "p0" ? "h1" : "h2") : block.tag === "h2" ? "h3" : block.tag
     if (block.kind === "c2") return <h1 {...props}>{children}</h1>
     if (tag === "br") return <br />
     const element = createElement(tag, props, children)

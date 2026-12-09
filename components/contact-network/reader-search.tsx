@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Search, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { normalize } from "@/lib/contact-network/model"
-import { searchSheets, type indexSheet } from "@/lib/contact-network/search"
+import { exactSheet, searchSheets, type indexSheet } from "@/lib/contact-network/search"
 
 export type Index = ReturnType<typeof indexSheet>[]
 type Props = { index: Index; choose: (page: number, query: string) => void; current?: number }
@@ -44,9 +44,11 @@ export function ReaderSearch({ index, choose, current }: Props) {
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const q = normalize(query)
+  const problem = Boolean(index[0]?.code)
+  const label = (p: Index[number]) => (p.code === "p0" ? "Обзор" : (p.code ?? String(p.number)))
   const results = searchSheets(index, q)
   // Prefer the actual product over cross-references in contents and tables.
-  const rank = (p: Index[number]) => (String(p.number) === q ? 0 : normalize(p.title).includes(q) ? 1 : 2)
+  const rank = (p: Index[number]) => (exactSheet(p, q) ? 0 : normalize(p.title).includes(q) ? 1 : 2)
   if (q) results.sort((a, b) => rank(a) - rank(b))
   const visible = inDrawer || (expanded && Boolean(q))
   useEffect(() => {
@@ -80,8 +82,16 @@ export function ReaderSearch({ index, choose, current }: Props) {
         <Search aria-hidden className="pointer-events-none absolute left-3 top-2.5 size-4" />
         <Input
           ref={input}
-          aria-label={inDrawer ? "Поиск в альбоме" : "Поиск по альбому"}
-          placeholder={inDrawer ? "Номер, обозначение или текст" : "Поиск по альбому"}
+          aria-label={
+            problem
+              ? inDrawer
+                ? "Поиск в документе"
+                : "Поиск по документу"
+              : inDrawer
+                ? "Поиск в альбоме"
+                : "Поиск по альбому"
+          }
+          placeholder={inDrawer ? "Номер, обозначение или текст" : problem ? "Поиск по документу" : "Поиск по альбому"}
           className="bg-card px-9"
           value={query}
           autoComplete="off"
@@ -153,7 +163,7 @@ export function ReaderSearch({ index, choose, current }: Props) {
               <button
                 type="button"
                 key={p.number}
-                aria-label={p.number + " " + p.title}
+                aria-label={label(p) + " " + p.title}
                 aria-current={current === p.number ? "page" : undefined}
                 className={
                   "flex w-full items-baseline gap-3 p-3 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent " +
@@ -161,7 +171,9 @@ export function ReaderSearch({ index, choose, current }: Props) {
                 }
                 onClick={() => pick(p.number)}
               >
-                <span className="w-8 shrink-0 text-right font-semibold tabular-nums text-secondary">{p.number}</span>
+                <span className="min-w-8 shrink-0 text-right font-semibold tabular-nums text-secondary">
+                  {label(p)}
+                </span>
                 <span className="min-w-0 wrap-anywhere">
                   {matchTitle(p.title, q)}
                   {q && !normalize(p.title).includes(q) && excerpt(p.preview, q)}

@@ -1,30 +1,38 @@
 "use client"
 import Link from "next/link"
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useState } from "react"
 import { BookOpen, MessageSquarePlus, MessagesSquare } from "lucide-react"
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { DocumentContext, useDocument } from "./document-context"
 import { Reader } from "./reader"
 import { toast } from "@/hooks/use-toast"
-import { album, subject, type Sheet, type Remark, type Review } from "@/lib/contact-network/model"
+import { sheetId, sheetLabel, type DocumentInfo, subject, type Sheet, type Remark } from "@/lib/contact-network/model"
 import { useQuickTools } from "@/components/quick-tools/quick-tools-provider"
-import { reviewRefresh } from "./review-refresh"
+
 import { Content } from "./sheet"
 import { SelectedRemark } from "./remark-selection"
 import { Compose, Drawing, Entries, Registry, type RegistryPlace } from "./remarks"
-import { failure, useRequest } from "./client"
+import { useReview } from "./client"
 
 type Panel =
   | { mode: "registry" }
   | { mode: "write"; page: number | null }
   | { mode: "drawing"; page: number; figure: number; highlight?: string }
-export function Album({ pages }: { pages: Sheet[] }) {
-  const [panel, show] = useState<Panel | null>(null),
-    [review, setReview] = useState<Review | null>(null),
-    [error, report] = useState("")
+export function Album({ pages, doc }: { pages: Sheet[]; doc: DocumentInfo }) {
+  return (
+    <DocumentContext.Provider value={doc}>
+      <DocumentReader pages={pages} />
+    </DocumentContext.Provider>
+  )
+}
+function DocumentReader({ pages }: { pages: Sheet[] }) {
+  const album = useDocument()
+  const problem = "count" in album
+  const [panel, show] = useState<Panel | null>(null)
+  const { review, error, opening, refresh } = useReview(album.api)
   const [selectedId, selectId] = useState<string>()
   const [place, remember] = useState<RegistryPlace | null>(null)
-  const [opening, setOpening] = useState(false)
   const selected = review?.items.find((r) => r.id === selectedId)
   // Keep the floating portal launcher outside the album dialog and its drawing surface.
   const registerDialog = useQuickTools()?.registerDialog
@@ -33,55 +41,29 @@ export function Album({ pages }: { pages: Sheet[] }) {
   useLayoutEffect(() => {
     if (open) return registerDialog?.(dialogId)
   }, [open, registerDialog, dialogId])
-  const request = useRequest()
-  const reload = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    let generation = 0
-    const refresh = reviewRefresh(async () => {
-      const id = ++generation
-      try {
-        const result = await request<Review>(album.api)
-        if (id === generation) {
-          setReview(result)
-          report("")
-          setOpening(false)
-        }
-      } catch (e) {
-        if (id === generation) {
-          setReview(null)
-          report(failure(e))
-          setOpening(false)
-        }
-      }
-    })
-    reload.current = refresh.now
-    refresh.now()
-    window.addEventListener("focus", refresh.resume)
-    window.addEventListener("pageshow", refresh.resume)
-    return () => {
-      generation++
-      reload.current = null
-      refresh.cancel()
-      window.removeEventListener("focus", refresh.resume)
-      window.removeEventListener("pageshow", refresh.resume)
-    }
-  }, [request])
   // A fresh navigation can reset the native fragment scroll during hydration.
   // Wait for notes above the target and font metrics to settle before aligning it.
   const ready = review !== null || !!error
   useEffect(() => {
     const hash = window.location.hash
-    if (!ready || !/^#sheet-\d+$/.test(hash)) return
+    if (!ready || !hash) return
+    let id: string
+    try {
+      id = decodeURIComponent(hash.slice(1))
+    } catch {
+      return
+    }
+    if (id !== "sheet-0" && !pages.some((page) => sheetId(page) === id)) return
     let cancelled = false
     void document.fonts.ready.then(() => {
       if (!cancelled && window.location.hash === hash) {
-        document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" })
+        document.getElementById(id)?.scrollIntoView({ block: "start" })
       }
     })
     return () => {
       cancelled = true
     }
-  }, [ready])
+  }, [ready, pages])
   const byPage = useMemo(() => {
     const map = new Map<number, Remark[]>()
     for (const r of review?.items ?? []) {
@@ -92,25 +74,30 @@ export function Album({ pages }: { pages: Sheet[] }) {
     return map
   }, [review])
   const title = review?.all ? "Все замечания" : "Мои замечания"
-  const openRegistry = useCallback((resume: boolean) => {
-    if (!resume) remember(null)
-    setOpening(true)
-    reload.current?.()
-    show({ mode: "registry" })
-  }, [])
-  const select = useCallback((r: Remark, from?: RegistryPlace) => {
-    remember(from ?? null)
-    selectId(r.id)
-    show(r.point && r.page ? { mode: "drawing", page: r.page, figure: r.point.figure, highlight: r.id } : null)
-    requestAnimationFrame(() => {
-      const sheet = document.getElementById("sheet-" + (r.page ?? 0))
-      if (!sheet) return
-      const group = sheet.querySelector("details")
-      if (group) group.open = true
-      sheet.scrollIntoView({ block: "start" })
-      if (!r.point) sheet.focus({ preventScroll: true })
-    })
-  }, [])
+  const openRegistry = useCallback(
+    (resume: boolean) => {
+      if (!resume) remember(null)
+      refresh(true)
+      show({ mode: "registry" })
+    },
+    [refresh],
+  )
+  const select = useCallback(
+    (r: Remark, from?: RegistryPlace) => {
+      remember(from ?? null)
+      selectId(r.id)
+      show(r.point && r.page ? { mode: "drawing", page: r.page, figure: r.point.figure, highlight: r.id } : null)
+      requestAnimationFrame(() => {
+        const sheet = document.getElementById(r.page ? sheetId(pages[r.page - 1]) : "sheet-0")
+        if (!sheet) return
+        const group = sheet.querySelector("details")
+        if (group) group.open = true
+        sheet.scrollIntoView({ block: "start" })
+        if (!r.point) sheet.focus({ preventScroll: true })
+      })
+    },
+    [pages],
+  )
   const selection = useMemo(
     () =>
       selected ? (
@@ -126,7 +113,7 @@ export function Album({ pages }: { pages: Sheet[] }) {
   function saved() {
     show(null)
     toast({ title: "Замечание отправлено" })
-    reload.current?.()
+    refresh()
   }
   const write = useCallback((page: number | null) => show({ mode: "write", page }), [])
   const sheets = useMemo(
@@ -136,15 +123,16 @@ export function Album({ pages }: { pages: Sheet[] }) {
         return (
           <article
             key={page.number}
-            id={"sheet-" + page.number}
+            id={sheetId(page)}
+            data-sheet-number={page.number}
             tabIndex={-1}
-            aria-label={"Страница " + page.number}
+            aria-label={page.code ? sheetLabel(page) : "Страница " + page.number}
             className="scroll-mt-32 rounded-xl border border-t-4 bg-card p-4 shadow-sm md:scroll-mt-20 md:p-8"
             style={{ borderTopColor: page.color }}
           >
             <header className="mb-5 flex items-baseline justify-between gap-2 text-sm font-semibold text-primary">
-              <span>{page.group || "Макет M3"}</span>
-              <span className="shrink-0">С. {page.number}</span>
+              <span>{page.group || album.title}</span>
+              <span className="shrink-0">{sheetLabel(page)}</span>
             </header>
             <div data-sheet-content>
               <Content
@@ -155,16 +143,16 @@ export function Album({ pages }: { pages: Sheet[] }) {
               />
             </div>
             <footer className="mt-6 space-y-3 border-t pt-4">
-              <Button variant="outline" onClick={() => write(page.number)}>
+              <Button variant="outline" onClick={() => write(page.code === "p0" ? null : page.number)}>
                 <MessageSquarePlus />
-                Оставить замечание
+                {page.code === "p0" ? "Оставить общее замечание" : "Оставить замечание"}
               </Button>
               <Entries inline items={items} select={select} selected={selected?.id} />
             </footer>
           </article>
         )
       }),
-    [pages, byPage, select, write, selected, selection],
+    [pages, byPage, select, write, selected, selection, album.title],
   )
   return (
     <div className="mx-auto max-w-5xl space-y-5 pb-12">
@@ -190,22 +178,30 @@ export function Album({ pages }: { pages: Sheet[] }) {
           <>
             {error && (
               <p role="alert">
-                Замечания недоступны. {error} <Button onClick={() => reload.current?.()}>Повторить</Button>
+                Замечания недоступны. {error} <Button onClick={() => refresh()}>Повторить</Button>
               </p>
             )}
             <section tabIndex={-1} id="sheet-0" className="scroll-mt-48 space-y-2">
               <p className="flex items-center gap-2 text-sm">
                 <BookOpen className="size-5" />
-                Макет {album.edition} от {album.date} · Страниц в альбоме — {pages.length}
+                {problem ? "Редакция" : "Макет"} {album.edition} от {album.date} ·{" "}
+                {problem ? "Карточек — " + album.count : "Страниц в альбоме — " + pages.length}
               </p>
-              <p className="text-sm">
-                Оставьте замечание к странице или откройте рисунок, чтобы отметить точное место. Пустые поля означают,
-                что данных нет или источники расходятся.
-              </p>
+              {problem ? (
+                <p className="text-sm">
+                  Выберите карточку в перечне или оглавлении. Замечание можно оставить к документу, карточке или точке
+                  на рисунке.
+                </p>
+              ) : (
+                <p className="text-sm">
+                  Оставьте замечание к странице или откройте рисунок, чтобы отметить точное место. Пустые поля означают,
+                  что данных нет или источники расходятся.
+                </p>
+              )}
               {byPage.has(0) && (
                 <details data-feedback-private className="rounded-lg border bg-card p-3">
                   <summary className="cursor-pointer font-semibold">
-                    Замечания к альбому в целом · {byPage.get(0)?.length}
+                    Замечания к {problem ? "документу" : "альбому"} в целом · {byPage.get(0)?.length}
                   </summary>
                   {selected?.page === null && selection}
                   <Entries inline items={byPage.get(0) ?? []} select={select} selected={selected?.id} />
@@ -243,7 +239,7 @@ export function Album({ pages }: { pages: Sheet[] }) {
               {panel.mode === "write"
                 ? subject(pages, { page: panel.page, point: null })
                 : panel.mode === "drawing"
-                  ? "С. " + panel.page + " · " + pages[panel.page - 1].figures[panel.figure].label
+                  ? sheetLabel(pages[panel.page - 1]) + " · " + pages[panel.page - 1].figures[panel.figure].label
                   : album.title}
             </DialogDescription>
             {panel.mode === "registry" &&
@@ -259,12 +255,18 @@ export function Album({ pages }: { pages: Sheet[] }) {
                   all={review.all}
                   select={select}
                   place={place}
-                  refresh={() => reload.current?.()}
+                  refresh={() => refresh()}
                 />
               ) : (
                 <p>Загрузка…</p>
               ))}
-            {panel.mode === "write" && <Compose target={{ page: panel.page, point: null }} saved={saved} />}
+            {panel.mode === "write" && (
+              <Compose
+                code={panel.page ? pages[panel.page - 1].code : undefined}
+                target={{ page: panel.page, point: null }}
+                saved={saved}
+              />
+            )}
             {panel.mode === "drawing" && (
               <Drawing
                 page={pages[panel.page - 1]}

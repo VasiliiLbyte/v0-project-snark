@@ -46,7 +46,7 @@ export function usePinnedToolbar(ref: RefObject<HTMLDivElement | null>) {
 
 export function position(toolbar: HTMLElement) {
   const main = toolbar.closest("main")!
-  const sheets = main.querySelectorAll<HTMLElement>("article[id^=sheet-]")
+  const sheets = main.querySelectorAll<HTMLElement>("article[data-sheet-number]")
   // Use the same reading line as #sheet-N, including the responsive scroll margin.
   const viewport = main.getBoundingClientRect()
   const margin = parseFloat(getComputedStyle(sheets[0]).scrollMarginTop) || 0
@@ -65,7 +65,7 @@ export function position(toolbar: HTMLElement) {
   }
   const rect = anchor.getBoundingClientRect()
   return {
-    page: Number(sheet.id.slice(6)),
+    page: Number(sheet.dataset.sheetNumber),
     anchor,
     top: rect.top - viewport.top,
     height: rect.height,

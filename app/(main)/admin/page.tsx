@@ -25,7 +25,7 @@ export default async function AdminPage() {
 
         <Card className="p-6">
           <h2 className="text-lg font-semibold text-card-foreground">Права в документах</h2>
-          <p className="text-sm text-muted-foreground">Кто может читать все замечания к альбому изделий контактной сети.</p>
+          <p className="text-sm text-muted-foreground">Просмотр всех замечаний и выгрузка JSON по каждому документу.</p>
           <div><Button asChild><Link href="/admin/document-access">Настроить права</Link></Button></div>
         </Card>
 

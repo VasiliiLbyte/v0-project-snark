@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react"
 import { ArrowLeft, Download, X } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 import { Button } from "@/components/ui/button"
-import { album, type Remark } from "@/lib/contact-network/model"
+import { useDocument } from "./document-context"
+import { type Remark } from "@/lib/contact-network/model"
 import { failure, usePortalResponse } from "./client"
 
 export const remarkDate = new Intl.DateTimeFormat("ru-RU", {
@@ -12,6 +13,7 @@ export const remarkDate = new Intl.DateTimeFormat("ru-RU", {
 })
 
 export function ExportButton({ refresh }: { refresh: () => void }) {
+  const album = useDocument()
   const request = usePortalResponse()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")

@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
-  album,
-  kinds,
+  remarkKinds,
+  sheetLabel,
   maxLength,
   normalize,
   subject,
@@ -14,6 +14,7 @@ import {
   type Point,
   type Remark,
 } from "@/lib/contact-network/model"
+import { useDocument } from "./document-context"
 import { failure, useRequest } from "./client"
 import { ExportButton, remarkDate } from "./remark-selection"
 
@@ -72,6 +73,8 @@ export function Registry({
   place: RegistryPlace | null
   refresh: () => void
 }) {
+  const doc = useDocument()
+  const kinds = [...new Set([...remarkKinds(doc, true), ...remarkKinds(doc, false)])]
   const [q, search] = useState(place?.q ?? ""),
     [kind, type] = useState(place?.kind ?? ""),
     [page, number] = useState(place?.page ?? ""),
@@ -116,12 +119,14 @@ export function Registry({
         </select>
         <select className={field} aria-label="Страница" value={page} onChange={(e) => number(e.target.value)}>
           <option value="">Все страницы</option>
-          <option value="0">Альбом в целом</option>
-          {pages.map((p) => (
-            <option key={p.number} value={p.number}>
-              С. {p.number} · {p.title}
-            </option>
-          ))}
+          <option value="0">{subject(pages, { page: null, point: null })}</option>
+          {pages
+            .filter((p) => p.code !== "p0")
+            .map((p) => (
+              <option key={p.number} value={p.number}>
+                {sheetLabel(p)} · {p.title}
+              </option>
+            ))}
         </select>
         {all && (
           <select className={field} aria-label="Автор" value={author} onChange={(e) => person(e.target.value)}>
@@ -147,7 +152,9 @@ export function Registry({
     </>
   )
 }
-export function Compose({ target, saved }: { target: Target; saved: () => void }) {
+export function Compose({ target, saved, code }: { target: Target; saved: () => void; code?: string }) {
+  const album = useDocument()
+  const kinds = remarkKinds(album, target.page !== null)
   const [message, write] = useState(""),
     [kind, choose] = useState<string>(target.page ? kinds[0] : "Предложение"),
     [busy, wait] = useState(false),
@@ -162,7 +169,13 @@ export function Compose({ target, saved }: { target: Target; saved: () => void }
         wait(true)
         report("")
         try {
-          await request(album.api, "POST", { ...target, edition: album.edition, kind, message })
+          await request(album.api, "POST", {
+            ...target,
+            edition: album.edition,
+            kind,
+            message,
+            ...("count" in album ? { documentId: album.id, cardCode: code ?? null } : {}),
+          })
           saved()
         } catch (e) {
           report(failure(e))
@@ -227,7 +240,7 @@ export function Drawing({
         selected={current?.point}
       />
       {mark ? (
-        <Compose target={{ page: page.number, point: mark }} saved={saved} />
+        <Compose code={page.code} target={{ page: page.number, point: mark }} saved={saved} />
       ) : (
         <>
           {current && (
