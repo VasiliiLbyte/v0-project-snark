@@ -76,4 +76,12 @@ exit 0
 
 ## 9. Выпуск
 
-Потребуется выпуск портала после проверки.
+09.12.2026 получен go на выпуск и push. Коммит версии 0.1.14 `cc25495` отправлен в origin. Дважды сработала проверка минимального свободного места 8 ГиБ на /srv/snark. Активен прежний релиз 0.1.13. После освобождения места сверить status и продолжить с готового образа. Выполнить backup после успешного deploy.
+
+```bash
+python3 deploy/ubuntu/access/client.py status
+python3 deploy/ubuntu/access/client.py deploy snark-2e0729a2061b7595b670
+python3 deploy/ubuntu/access/client.py backup snark-2e0729a2061b7595b670 "$HOME/snark-backups/snark-2e0729a2061b7595b670.cms"
+```
+
+Затем сверить копию, HTTPS, 401 API экспорта, версию и переход к листу 32 на обеих ширинах. Обновить журнал и очередь.
