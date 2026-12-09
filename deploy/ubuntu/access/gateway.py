@@ -6,15 +6,18 @@ import hashlib
 import json
 import os
 import re
+import selectors
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from datetime import UTC, datetime
 from ipaddress import IPv4Address
 from pathlib import Path, PurePosixPath
 
+MIN_FREE = 8 * 1024**3
 ROOT = Path("/srv/snark")
 RELEASES = ROOT / "releases"
 TEMPLATE = Path("/etc/snark-deploy/template")
@@ -81,6 +84,135 @@ def status():
     compose(current, "ps", "--format", "table {{.Service}}\t{{.Image}}\t{{.Status}}")
     https()
     say("HTTPS /login: OK")
+
+
+REPORT_SECONDS = 180
+MAX_PROBE_BYTES = 4 * 1024**2
+
+
+def metric(args, timeout=20):
+    """Bound memory and duration even for a large du or Docker inventory."""
+    name = Path(args[0]).name
+    if timeout <= 0:
+        say(f"PARTIAL {name}: report time limit")
+        return ""
+    deadline = time.monotonic() + timeout
+    output = bytearray()
+    try:
+        with subprocess.Popen(args, cwd="/", env=COMMAND_ENV, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+            try:
+                with selectors.DefaultSelector() as selector:
+                    selector.register(proc.stdout, selectors.EVENT_READ)
+                    while True:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0 or not selector.select(remaining):
+                            raise subprocess.TimeoutExpired(name, timeout)
+                        chunk = os.read(proc.stdout.fileno(), 65536)
+                        if not chunk:
+                            break
+                        output.extend(chunk)
+                        if len(output) > MAX_PROBE_BYTES:
+                            say(f"PARTIAL {name}: output limit")
+                            return ""
+                if proc.wait(timeout=max(0, deadline - time.monotonic())):
+                    say(f"PARTIAL {name}: exit {proc.returncode}")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        say(f"PARTIAL {name}: {type(exc).__name__}")
+        return ""
+    return output.decode("utf-8", errors="replace")
+
+
+def disk_totals(probe):
+    # Report only known system paths and machine-generated release/backup identifiers.
+    # NUL delimiters prevent a filename containing a newline from injecting a report row.
+    allowed = {
+        "/", "/usr", "/opt", "/home", "/root", "/tmp", "/srv", "/var", "/snap",
+        "/var/log", "/var/log/journal", "/var/cache", "/var/cache/apt", "/var/lib",
+        "/var/lib/docker", "/var/lib/containerd", "/var/lib/snapd", "/var/snap",
+        "/var/snap/nextcloud", "/srv/snark", "/srv/snark/data", "/srv/snark/data/postgres",
+        "/srv/snark/data/rustfs", "/srv/snark/releases", "/srv/snark/backups",
+    }
+    managed = rf"/srv/snark/(?:releases/{RELEASE_PATTERN}|backups/managed-{RELEASE_PATTERN}-[0-9]{{20}})"
+    totals = {}
+    roots = [("/", 3), (str(ROOT), 2)]
+    for path in ("/var", "/var/lib", "/var/lib/docker", "/var/lib/containerd", "/srv",
+                 "/home", "/srv/snark/data", "/srv/snark/data/postgres", "/srv/snark/data/rustfs",
+                 "/srv/snark/releases", "/srv/snark/backups"):
+        if os.path.ismount(path):
+            roots.append((path, 3))
+    for path, depth in roots:
+        output = probe(["/usr/bin/du", "-x", "-B1", "--null", f"--max-depth={depth}", "--", path], timeout=120)
+        for row in output.split("\0"):
+            size, _, name = row.partition("\t")
+            if size.isascii() and size.isdigit() and (name in allowed or re.fullmatch(managed, name)):
+                totals[name] = int(size)
+    for name, size in sorted(totals.items(), key=lambda item: -item[1]):
+        say(f"{size / 1024**3:10.3f} GiB  {name}")
+
+
+def diagnostics():
+    deadline = time.monotonic() + REPORT_SECONDS
+
+    def probe(args, timeout=20):
+        return metric(args, min(timeout, deadline - time.monotonic()))
+
+    # A directory lock limits concurrent scans without creating files on a full disk.
+    fd = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        say(f"SNARK diagnostics {datetime.now(UTC).isoformat()}")
+        try:
+            current = active().name
+            say("Active release: " + (current if re.fullmatch(RELEASE_PATTERN, current) else "legacy"))
+        except (OSError, ValueError):
+            say("PARTIAL active release unavailable")
+        free = shutil.disk_usage(ROOT).free
+        say(f"Available on {ROOT}: {free / 1024**3:.3f} GiB ({free} bytes)")
+        say(f"Deployment minimum: {MIN_FREE / 1024**3:.0f} GiB; shortfall: {max(0, MIN_FREE-free)} bytes")
+
+        say("Host / uptime / CPU")
+        say(probe(["/usr/bin/uname", "-srm"]).strip())
+        say(probe(["/usr/bin/uptime"]).strip())
+        for line in probe(["/usr/bin/lscpu"]).splitlines():
+            if line.startswith(("Architecture:", "CPU(s):", "Model name:", "Thread(s) per core:",
+                                "Core(s) per socket:", "Socket(s):", "Hypervisor vendor:", "Virtualization type:",
+                                "CPU MHz:", "CPU max MHz:", "CPU min MHz:", "L1", "L2", "L3")):
+                say(line)
+        for title, args in (
+            ("Memory / swap", ["free", "-h"]),
+            ("Load samples (first row since boot)", ["vmstat", "1", "4"]),
+            ("Block devices", ["lsblk", "-e", "7", "-o", "NAME,TYPE,SIZE,ROTA,MODEL,FSTYPE"]),
+            ("Space", ["df", "-hT", "/", str(ROOT), "/var/lib"]),
+            ("Inodes", ["df", "-i", "/", str(ROOT), "/var/lib"]),
+            ("System journal", ["journalctl", "--disk-usage", "--no-pager"]),
+            ("Docker totals and reclaimable estimates", ["docker", "system", "df"]),
+            ("SNARK services", ["docker", "ps", "-a", "--filter", "label=com.docker.compose.project=snark-ubuntu",
+                                "--format", "{{.Names}} {{.Image}} {{.Status}}"]),
+        ):
+            say(title)
+            say(probe(["/usr/bin/" + args[0], *args[1:]], timeout=60).strip())
+        say("SNARK images: repository, tag, ID, age, size, shared, unique, containers")
+        details = probe(["/usr/bin/docker", "system", "df", "-v"], timeout=60)
+        for line in details.splitlines():
+            if line.startswith("Containers space usage:"):
+                break
+            if re.match(rf"^snark-portal(?:-tools)?\s+{RELEASE_PATTERN}\s+[0-9a-f]+\s", line):
+                say(line)
+        say("SNARK containers: CPU, memory, block I/O, PIDs")
+        stats = probe(["/usr/bin/docker", "stats", "--no-stream", "--format",
+                        "{{.Name}} {{.CPUPerc}} {{.MemUsage}} {{.BlockIO}} {{.PIDs}}"])
+        for line in stats.splitlines():
+            if line.startswith("snark-ubuntu-"):
+                say(line)
+        say("Allocated space by directory (nested totals overlap; each filesystem counted separately)")
+        disk_totals(probe)
+        say("END SNARK diagnostics")
+    finally:
+        os.close(fd)
 
 
 def receive(stream, directory):
@@ -319,6 +451,9 @@ def main():
     if request == b"status\n":
         status()
         return
+    if request == b"diagnostics\n":
+        diagnostics()
+        return
     command = re.fullmatch(rb"(deploy|backup) (" + RELEASE_PATTERN.encode() + rb")\n", request)
     if command and command[1] == b"backup":
         encrypted_backup(command[2].decode())
@@ -326,7 +461,7 @@ def main():
     if request != b"build\n" and not command:
         raise ValueError("Unsupported deploy command")
 
-    if shutil.disk_usage(ROOT).free < 8 * 1024**3:
+    if shutil.disk_usage(ROOT).free < MIN_FREE:
         raise ValueError("The deployment host has less than 8 GiB free")
     with (ROOT / ".deployment.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

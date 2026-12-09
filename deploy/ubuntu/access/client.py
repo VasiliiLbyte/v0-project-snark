@@ -130,6 +130,7 @@ def main():
     parser = argparse.ArgumentParser(description="Сборка и выкладка портала СНАРК на Ubuntu-пилот")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
+    commands.add_parser("diagnostics", help="Read host, disk and Docker metrics")
     commands.add_parser("build").add_argument("commit", nargs="?", default="HEAD")
     commands.add_parser("deploy").add_argument("release")
     export = commands.add_parser("backup")
@@ -152,7 +153,7 @@ def main():
     elif args.command == "backup":
         backup(args.release, args.output)
     else:
-        command = f"deploy {args.release}" if args.command == "deploy" else "status"
+        command = f"deploy {args.release}" if args.command == "deploy" else args.command
         portal_command(command)
 
 

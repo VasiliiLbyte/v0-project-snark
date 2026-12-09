@@ -3,11 +3,11 @@ set -eu
 
 command=${SSH_ORIGINAL_COMMAND:-}
 case "$command" in
-  status|build)
+  status|diagnostics|build)
     ;;
   *)
     [[ "$command" =~ ^(deploy|backup)\ snark-[0-9a-f]{20}$ ]] || {
-      printf '%s\n' 'Allowed commands: status, build, deploy <release>, backup <release>' >&2
+      printf '%s\n' 'Allowed commands: status, diagnostics, build, deploy <release>, backup <release>' >&2
       exit 64
     }
     ;;
