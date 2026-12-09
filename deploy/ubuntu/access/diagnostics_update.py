@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a self-contained, operator-installed update for the original SNARK gateway."""
+"""Build a self-contained, operator-installed update for the SNARK gateway."""
 
 import base64
 import hashlib
@@ -12,12 +12,13 @@ import textwrap
 import zlib
 from pathlib import Path
 
-# Only upgrade the known original installation. Preserve any local administrator edits.
+# Only upgrade known installations. Preserve any local administrator edits.
 TARGETS = (
     ("gateway.py", "/usr/local/sbin/snark-deploy-gateway",
-     "b7c56f983bc6573d50bb708dbff0f6e767ea5ef48124c0da841be575e4365f1e"),
+     ("b7c56f983bc6573d50bb708dbff0f6e767ea5ef48124c0da841be575e4365f1e",
+      "b4a9e9ed4482c8cfe315616df7fb12c244097c153f970ce22b8f4f5632d33a1e")),
     ("dispatch.sh", "/usr/local/libexec/snark-deploy-dispatch",
-     "64aade8dd7c3c62e583ec1ae32d9ad5946ea32723faefd68c30f5a8bb8e19005"),
+     ("64aade8dd7c3c62e583ec1ae32d9ad5946ea32723faefd68c30f5a8bb8e19005",)),
 )
 PAYLOAD = None  # replaced by pack()
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "LANG": "C.UTF-8"}
@@ -102,13 +103,13 @@ def install():
             subprocess.run(["/bin/bash", "-n"], input=new, env=ENV, check=True)
         if old == new:
             continue
-        if digest(old) != original:
+        if digest(old) not in original:
             raise RuntimeError(f"Local changes in {path}, SHA256 {digest(old)}. Stop for review.")
         updates.append((path, old, new))
 
     changed = []
     if updates:
-        backup = Path(tempfile.mkdtemp(prefix="before-diagnostics-", dir="/etc/snark-deploy"))
+        backup = Path(tempfile.mkdtemp(prefix="before-gateway-update-", dir="/etc/snark-deploy"))
         for path, old, _ in updates:
             (backup / path.name).write_bytes(old)
         print("Gateway backup:", backup, flush=True)
@@ -121,7 +122,7 @@ def install():
         for path, old in reversed(changed):
             atomic_write(path, old)
         raise
-    print("SNARK diagnostics OK")
+    print("SNARK gateway update OK")
 
 
 if __name__ == "__main__":

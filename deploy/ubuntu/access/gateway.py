@@ -151,7 +151,7 @@ def disk_totals(probe):
             if size.isascii() and size.isdigit() and (name in allowed or re.fullmatch(managed, name)):
                 totals[name] = int(size)
     for name, size in sorted(totals.items(), key=lambda item: -item[1]):
-        say(f"{size / 1024**3:10.3f} GiB  {name}")
+        say(f"{size / 1e9:10.3f} GB  {name}")
 
 
 def diagnostics():
@@ -171,8 +171,9 @@ def diagnostics():
         except (OSError, ValueError):
             say("PARTIAL active release unavailable")
         free = shutil.disk_usage(ROOT).free
-        say(f"Available on {ROOT}: {free / 1024**3:.3f} GiB ({free} bytes)")
-        say(f"Deployment minimum: {MIN_FREE / 1024**3:.0f} GiB; shortfall: {max(0, MIN_FREE-free)} bytes")
+        say("Image rotation: " + ("enabled" if ROTATION.is_file() else "disabled"))
+        say(f"Available on {ROOT}: {free / 1e9:.3f} GB")
+        say(f"Deployment minimum: {MIN_FREE / 1e9:.3f} GB, shortfall: {max(0, MIN_FREE-free) / 1e9:.3f} GB")
 
         say("Host / uptime / CPU")
         say(probe(["/usr/bin/uname", "-srm"]).strip())
@@ -183,10 +184,10 @@ def diagnostics():
                                 "CPU MHz:", "CPU max MHz:", "CPU min MHz:", "L1", "L2", "L3")):
                 say(line)
         for title, args in (
-            ("Memory / swap", ["free", "-h"]),
+            ("Memory / swap", ["free", "--si", "-h"]),
             ("Load samples (first row since boot)", ["vmstat", "1", "4"]),
             ("Block devices", ["lsblk", "-e", "7", "-o", "NAME,TYPE,SIZE,ROTA,MODEL,FSTYPE"]),
-            ("Space", ["df", "-hT", "/", str(ROOT), "/var/lib"]),
+            ("Space", ["df", "-HT", "/", str(ROOT), "/var/lib"]),
             ("Inodes", ["df", "-i", "/", str(ROOT), "/var/lib"]),
             ("System journal", ["journalctl", "--disk-usage", "--no-pager"]),
             ("Docker totals and reclaimable estimates", ["docker", "system", "df"]),
@@ -255,10 +256,184 @@ def unpack(archive, destination):
         raise ValueError("Archive does not contain the SNARK portal build inputs")
 
 
+IMAGE_REPOS = ("snark-portal", "snark-portal-tools")
+ROTATION = ROOT / ".rotate-images"
+PREVIOUS_COUNT = 2
+
+
+def tags(release):
+    return [f"{repo}:{release}" for repo in IMAGE_REPOS]
+
+
+def release_chain(current):
+    # A backup records the actual predecessor. Follow links backwards in time,
+    # including repeated publications of a version after a rollback.
+    records = {}
+    for folder in (ROOT / "backups").iterdir():
+        match = re.fullmatch(rf"managed-({RELEASE_PATTERN})-([0-9]{{20}})", folder.name)
+        if match and not folder.is_symlink() and (folder / "previous-release").is_file():
+            records.setdefault(match[1], []).append((match[2], folder))
+    chain = []
+    release = current
+    cutoff = None
+    while re.fullmatch(RELEASE_PATTERN, release):
+        first_visit = release not in chain
+        if first_visit:
+            chain.append(release)
+        candidates = [item for item in records.get(release, []) if cutoff is None or item[0] < cutoff]
+        if not candidates:
+            break
+        cutoff, folder = max(candidates)
+        if first_visit and len(chain) <= PREVIOUS_COUNT:
+            latest = (RELEASES / release / ".latest-backup").read_text().strip()
+            if latest != folder.name:
+                raise ValueError(f"Uncertain rollback history for {release}")
+        release = (folder / "previous-release").read_text().strip()
+    if len(chain) < PREVIOUS_COUNT + 1:
+        raise ValueError("Incomplete publication history, rotation stopped")
+    return chain
+
+
+def docker_lines(*args):
+    return run(["/usr/bin/docker", *args], capture=True).decode().splitlines()
+
+
+def docker_inventory():
+    available = set(docker_lines("image", "ls", "--format", "{{.Repository}}:{{.Tag}}"))
+    containers = docker_lines("ps", "--all", "--quiet", "--no-trunc")
+    used = set()
+    for start in range(0, len(containers), 100):
+        batch = containers[start:start + 100]
+        if not all(re.fullmatch("[0-9a-f]{64}", item) for item in batch):
+            raise ValueError("Unexpected container identifier")
+        ids = docker_lines("container", "inspect", "--format", "{{.Image}}", *batch)
+        if len(ids) != len(batch) or not all(re.fullmatch("sha256:[0-9a-f]{64}", item) for item in ids):
+            raise ValueError("Incomplete container image inventory")
+        used.update(ids)
+    return available, used
+
+
+def recorded_images(marker):
+    ids = marker.read_text().splitlines()
+    if len(ids) != len(IMAGE_REPOS) or not all(re.fullmatch("sha256:[0-9a-f]{64}", value) for value in ids):
+        raise ValueError(f"Invalid image manifest for {marker.parent.name}")
+    return dict(zip(tags(marker.parent.name), ids))
+
+
+def version_label(path):
+    version = json.loads((path / "package.json").read_bytes()).get("version", "")
+    return version if isinstance(version, str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) else "unknown"
+
+
+def rotation_plan(expected=()):
+    chain = release_chain(active().name)
+    protected = chain[:PREVIOUS_COUNT + 1]
+    available, used = docker_inventory()
+    versions = []
+    prepared = []
+    for index, release in enumerate(protected):
+        path = RELEASES / release
+        if path.is_symlink() or (path / ".image-ids").read_bytes() != image_ids(release):
+            raise ValueError(f"Missing or changed protected pair {release}")
+        versions.append(version_label(path))
+        say(f"KEEP {'active' if index == 0 else 'rollback'} {versions[-1]} {release}")
+
+    remove = []
+    for path in sorted(RELEASES.iterdir()):
+        release = path.name
+        if not re.fullmatch(RELEASE_PATTERN, release) or release in protected or path.is_symlink():
+            continue
+        ready = path / ".image-ids"
+        retired = path / ".retired-image-ids"
+        if release not in chain or (path / ".pending-deploy").exists():
+            if ready.is_file():
+                if ready.read_bytes() != image_ids(release):
+                    raise ValueError(f"Missing or changed prepared pair {release}")
+                prepared.append(release)
+                versions.append(version_label(path))
+                say(f"KEEP prepared {versions[-1]} {release}")
+            continue
+        if ready.exists() == retired.exists():
+            say(f"SKIP ambiguous or unmanaged {release}")
+            continue
+        manifest = recorded_images(ready if ready.exists() else retired)
+        present = [tag for tag in manifest if tag in available]
+        if not present:
+            continue
+        if ready.exists() and len(present) != len(manifest):
+            say(f"SKIP incomplete pair {release}")
+            continue
+        if used.intersection(manifest.values()):
+            say(f"KEEP container reference {release}")
+            continue
+        if docker_lines("image", "inspect", "--format", "{{.Id}}", *present) != [manifest[t] for t in present]:
+            raise ValueError(f"Changed image IDs for {release}")
+        say(f"REMOVE {version_label(path)} {release} ({len(present)} tags)")
+        remove.append((path, present))
+    if expected:
+        version, _, release_id = expected[-1].partition("@")
+        if versions != [*expected[:-1], version] or (release_id and prepared != [release_id]):
+            raise ValueError("Protected versions differ from the requested list. Check the plan.")
+    return remove
+
+
+def rotate_images(confirm=False, expected=()):
+    before = shutil.disk_usage(ROOT).free
+    plan = rotation_plan(expected)
+    say(f"Free before: {before / 1e9:.2f} GB")
+    if confirm and input("Type ROTATE to remove the listed tags and enable rotation: ") != "ROTATE":
+        raise ValueError("Cancelled")
+    for path, present in plan:
+        # Keep the manifest across partial removals so a retry can verify remaining tags.
+        ready = path / ".image-ids"
+        retired = path / ".retired-image-ids"
+        manifest = recorded_images(ready if ready.exists() else retired)
+        available, used = docker_inventory()
+        actual = [tag for tag in manifest if tag in available]
+        if (actual != present or used.intersection(manifest.values()) or
+                docker_lines("image", "inspect", "--format", "{{.Id}}", *present) != [manifest[t] for t in present]):
+            raise ValueError("Inventory changed before removal. Review a new plan.")
+        if ready.exists():
+            ready.rename(retired)
+        run(["/usr/bin/docker", "image", "rm", "--no-prune", *present])
+    after = shutil.disk_usage(ROOT).free
+    say(f"Free after: {after / 1e9:.2f} GB (change {(after-before) / 1e9:+.2f} GB)")
+
+
+def manage_rotation(option, expected=()):
+    if expected and (option != "--enable-rotation" or len(expected) != 4):
+        raise ValueError("Expected active, two rollback versions and one prepared version")
+    if os.geteuid() != 0:
+        raise ValueError("Local administrator required")
+    with (ROOT / ".deployment.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if option == "--rotation-plan":
+            rotation_plan()
+        elif option == "--enable-rotation":
+            rotate_images(confirm=True, expected=expected)
+            ROTATION.touch(mode=0o600)
+            say("SNARK image rotation enabled")
+        elif option == "--disable-rotation":
+            ROTATION.unlink(missing_ok=True)
+            say("SNARK image rotation disabled")
+        else:
+            raise ValueError("Unknown maintenance option")
+
+
+def after_publication(path):
+    try:
+        (path / ".pending-deploy").unlink(missing_ok=True)
+        if ROTATION.is_file():
+            rotate_images()
+    except Exception as error:
+        # Publication and backup succeeded. A maintenance failure must not trigger redeployment.
+        say(f"WARNING: image rotation incomplete ({type(error).__name__}: {error})")
+
+
 def image_ids(release):
     return run([
         "/usr/bin/docker", "image", "inspect", "--format", "{{.Id}}",
-        f"snark-portal:{release}", f"snark-portal-tools:{release}",
+        *tags(release),
     ], capture=True)
 
 
@@ -290,23 +465,43 @@ def build(stream):
             raise ValueError("The source archive changes the applied migration history")
         path = RELEASES / release
         ready = path / ".image-ids"
+        retired = path / ".retired-image-ids"
         if path.exists():
+            if path.is_symlink():
+                raise ValueError("Unexpected release symlink")
             if ready.is_file() and ready.read_bytes() == image_ids(release):
-                say(f"READY {release}")
-                return
-            raise ValueError("An incomplete release with this identifier already exists")
-        shutil.copytree(TEMPLATE, source, dirs_exist_ok=True)
-        source.rename(path)
-        try:
-            compose(path, "--profile", "setup", "build", "portal", "portal-tools")
-            compose(path, "run", "--rm", "--no-deps", "-T", "portal-tools", "node", "-e",
-                    'require("fs").accessSync("/app/lib/db/migrations/meta/_journal.json", require("fs").constants.R_OK)')
-            ready.write_bytes(image_ids(release))
-        except BaseException:
-            if active() != path:
-                shutil.rmtree(path)
-            raise
+                if (path / ".pending-deploy").exists():
+                    retired.unlink(missing_ok=True)
+                if active() != path:
+                    (path / ".pending-deploy").touch()
+            elif retired.is_file() and not ready.exists() and active() != path:
+                # The archive has the same digest as the retained release directory.
+                recorded_images(retired)
+                (path / ".pending-deploy").touch()
+                build_images(path)
+                retired.unlink()
+            else:
+                raise ValueError("An incomplete release with this identifier already exists")
+        else:
+            shutil.copytree(TEMPLATE, source, dirs_exist_ok=True)
+            source.rename(path)
+            try:
+                build_images(path)
+            except BaseException:
+                if active() != path:
+                    shutil.rmtree(path)
+                raise
         say(f"READY {release}")
+
+
+def build_images(path):
+    compose(path, "--profile", "setup", "build", "portal", "portal-tools")
+    compose(path, "run", "--rm", "--no-deps", "-T", "portal-tools", "node", "-e",
+            'require("fs").accessSync("/app/lib/db/migrations/meta/_journal.json", require("fs").constants.R_OK)')
+    ids = image_ids(path.name)
+    with tempfile.NamedTemporaryFile(dir=path, delete=False) as file:
+        file.write(ids)
+    os.replace(file.name, path / ".image-ids")
 
 
 def replace_file(path, contents):
@@ -435,6 +630,7 @@ def deploy(release):
         db_tool(path, "dropdb", "-U", "postgres", saved_db)
     say(f"DEPLOYED {release}")
     say(f"Backup directory: {backup}")
+    after_publication(path)
 
 
 def encrypted_backup(release):
@@ -446,6 +642,9 @@ def encrypted_backup(release):
 
 
 def main():
+    if len(sys.argv) > 1:
+        manage_rotation(sys.argv[1], sys.argv[2:])
+        return
     stream = sys.stdin.buffer
     request = stream.readline(128)
     if request == b"status\n":

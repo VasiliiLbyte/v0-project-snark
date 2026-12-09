@@ -27,7 +27,7 @@ installer = load(ACCESS / "diagnostics_update.py")
 
 class Diagnostics(unittest.TestCase):
     def request(self, line):
-        with patch.object(sys, "stdin", buffer=io.BytesIO(line)):
+        with patch.object(sys, "argv", ["gateway"]), patch.object(sys, "stdin", buffer=io.BytesIO(line)):
             gateway.main()
 
     def test_allowed_on_full_disk(self):
@@ -110,7 +110,7 @@ class Diagnostics(unittest.TestCase):
             for name, _, _ in update.TARGETS:
                 path = root / name
                 path.write_bytes(b"old")
-                targets.append((name, str(path), update.digest(b"old")))
+                targets.append((name, str(path), (update.digest(b"old"),)))
             update.TARGETS = targets
             update.trusted_directory = lambda directory: None
             update.check_dispatch = lambda: None
