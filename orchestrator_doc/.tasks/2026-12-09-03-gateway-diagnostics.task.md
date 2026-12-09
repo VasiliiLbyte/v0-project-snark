@@ -1,6 +1,6 @@
 # 2026-12-09-03 · Диагностика Ubuntu через шлюз
 
-09.12.2026 · HOLD до установки оператором · snark-portal · feature/tasks-rewrite. Риск — изменение шлюза с привилегиями root. Требуется второй просмотр.
+09.12.2026 · установлено и проверено · snark-portal · feature/tasks-rewrite. Риск — изменение шлюза с привилегиями root. Требуется второй просмотр.
 
 ## 1. Цель
 Получать метрики оборудования и использования диска, чтобы оценить варианты освобождения места.
@@ -43,7 +43,22 @@ git diff --check
 exit 0
 ```
 
-Два прежних предупреждения ESLint в scripts/. Установку на Ubuntu и живые метрики предстоит проверить после действий оператора.
+Два прежних предупреждения ESLint в scripts/. Результат проверки на Ubuntu приведён ниже.
 
 ## 9. Установка
-Установщик на Mac /private/tmp/snark-gateway.g97G0G/snark-diagnostics.py, SHA-256 4e30354e433e35725fafd5fd8878312e4d704df75d71c5ca18c9190baae3b1bb. Воспроизведение и откат описаны в DEPLOY.md. После установки проверить status и diagnostics, дать оператору отчёт и варианты очистки. Отдельно согласовать удаление. Выпуск 0.1.14 остаётся в READY.
+Установщик на Mac /private/tmp/snark-gateway.g97G0G/snark-diagnostics.py, SHA-256 4e30354e433e35725fafd5fd8878312e4d704df75d71c5ca18c9190baae3b1bb. Воспроизведение и откат описаны в DEPLOY.md.
+
+09.12.2026 оператор установил обновление. Копия шлюза /etc/snark-deploy/before-diagnostics-ylyrduox. Проверены status и diagnostics по штатному ключу. Во время самопроверки параллельный запрос получил BlockingIOError. После снятия блокировки отчёт завершился с кодом 0. Обход / достиг таймаута, размеры /srv/snark и статистика Docker получены.
+
+```text
+HTTPS /login: OK
+Available on /srv/snark: 4.797 GiB (5150998528 bytes)
+Deployment minimum: 8 GiB; shortfall: 3438936064 bytes
+Images          39        4         44.75GB   39.62GB (88%)
+Build Cache     223       0         43.85GB   8.744GB
+PARTIAL du: TimeoutExpired
+     0.480 GiB  /srv/snark
+END SNARK diagnostics
+```
+
+Очистка и изменение LVM требуют решения оператора. Сохранить активную пару образов 0.1.13, готовую 0.1.14 и версии отката.
