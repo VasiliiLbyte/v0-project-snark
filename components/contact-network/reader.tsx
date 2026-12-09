@@ -16,7 +16,7 @@ function highlight(sheet: HTMLElement, q: string, bar: HTMLElement) {
   const ranges: Range[] = []
   while (walker.nextNode()) {
     const node = walker.currentNode
-    if (node.parentElement?.closest("footer")) continue
+    if (node.parentElement?.closest("footer, aside[data-feedback-private]")) continue
     const text = (node.textContent ?? "").toLowerCase().replaceAll("ё", "е")
     for (let at = text.indexOf(q); at >= 0; at = text.indexOf(q, at + q.length)) {
       const range = new Range()

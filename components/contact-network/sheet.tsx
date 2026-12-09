@@ -18,7 +18,17 @@ export function Pin({ point, selected = false }: { point: Point; selected?: bool
     />
   )
 }
-export function Content({ page, items, open }: { page: Sheet; items: Remark[]; open: (figure: number) => void }) {
+export function Content({
+  page,
+  items,
+  open,
+  selection,
+}: {
+  page: Sheet
+  items: Remark[]
+  open: (figure: number) => void
+  selection?: ReactNode
+}) {
   function render(block: Block): ReactNode {
     if (typeof block === "string") return block
     if ("figure" in block) {
@@ -41,7 +51,12 @@ export function Content({ page, items, open }: { page: Sheet; items: Remark[]; o
         </button>
       )
     }
-    const children = block.children.map((c, i) => <Fragment key={i}>{render(c)}</Fragment>)
+    const children = block.children.map((c, i) => (
+      <Fragment key={i}>
+        {render(c)}
+        {block === page.body && i === 0 && selection}
+      </Fragment>
+    ))
     const props = { "data-block": block.kind || undefined }
     if (block.to)
       return (

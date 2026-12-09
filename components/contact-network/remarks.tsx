@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { DrawingViewer } from "./drawing-viewer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,15 +15,17 @@ import {
   type Remark,
 } from "@/lib/contact-network/model"
 import { failure, useRequest } from "./client"
+import { ExportButton, remarkDate } from "./remark-selection"
 
-const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short" })
-const field = "w-full rounded-md border bg-card p-2 text-sm"
+const field = "w-full min-w-0 truncate rounded-md border bg-card p-2 text-sm"
 export function Entries({
   items,
   select,
   pages,
   inline = false,
+  selected,
 }: {
+  selected?: string
   inline?: boolean
   items: Remark[]
   select: (r: Remark) => void
@@ -35,8 +37,10 @@ export function Entries({
         <button
           key={r.id}
           id={inline ? "remark-" + r.id : undefined}
+          data-remark-id={r.id}
+          aria-current={selected === r.id ? true : undefined}
           onClick={() => select(r)}
-          className="min-w-0 scroll-mt-44 rounded-lg border p-3 text-left text-sm wrap-anywhere hover:bg-muted focus:ring-2 focus:ring-accent"
+          className="min-w-0 scroll-mt-44 rounded-lg border p-3 text-left text-sm wrap-anywhere hover:bg-muted aria-current:border-accent aria-current:bg-accent/10 focus:ring-2 focus:ring-accent"
         >
           {pages && <strong className="mb-1 block">{subject(pages, r)}</strong>}
           <span className="font-semibold text-secondary">
@@ -45,28 +49,48 @@ export function Entries({
           </span>
           <span className="block whitespace-pre-wrap py-1">{r.message}</span>
           <span className="text-xs">
-            {r.author} · {date.format(new Date(r.createdAt))} мск
+            {r.author} · {remarkDate.format(new Date(r.createdAt))} мск
           </span>
         </button>
       ))}
     </div>
   )
 }
+export type RegistryPlace = { q: string; kind: string; page: string; author: string; id: string; offset: number }
 export function Registry({
   pages,
   items,
   select,
   all,
+  place,
+  refresh,
 }: {
   pages: Sheet[]
   items: Remark[]
-  select: (r: Remark) => void
+  select: (r: Remark, place: RegistryPlace) => void
   all: boolean
+  place: RegistryPlace | null
+  refresh: () => void
 }) {
-  const [q, search] = useState(""),
-    [kind, type] = useState(""),
-    [page, number] = useState(""),
-    [author, person] = useState("")
+  const [q, search] = useState(place?.q ?? ""),
+    [kind, type] = useState(place?.kind ?? ""),
+    [page, number] = useState(place?.page ?? ""),
+    [author, person] = useState(all ? (place?.author ?? "") : "")
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const dialog = list.current?.closest<HTMLElement>('[role="dialog"]')
+    if (!dialog || !place) return
+    const row = list.current?.querySelector<HTMLElement>('[data-remark-id="' + place.id + '"]')
+    if (!row) return
+    dialog.scrollTop = row.offsetTop - place.offset
+    row.focus({ preventScroll: true })
+  }, [place])
+  function choose(r: Remark) {
+    const row = list.current?.querySelector<HTMLElement>('[data-remark-id="' + r.id + '"]')
+    const dialog = row?.closest<HTMLElement>('[role="dialog"]')
+    const offset = row && dialog ? row.offsetTop - dialog.scrollTop : 0
+    select(r, { q, kind, page, author, id: r.id, offset })
+  }
   const visible = items.filter(
     (r) =>
       (!kind || kind === r.kind) &&
@@ -76,13 +100,14 @@ export function Registry({
   )
   return (
     <>
+      {all && <ExportButton refresh={refresh} />}
       <Input
         aria-label="Поиск замечаний"
         placeholder="Текст, изделие или автор"
         value={q}
         onChange={(e) => search(e.target.value)}
       />
-      <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
         <select className={field} aria-label="Вид замечания" value={kind} onChange={(e) => type(e.target.value)}>
           <option value="">Все виды</option>
           {kinds.map((k) => (
@@ -116,7 +141,9 @@ export function Registry({
         )}
       </div>
       <p className="text-sm">{visible.length ? "Найдено замечаний · " + visible.length : "Замечаний нет"}</p>
-      <Entries items={visible} pages={pages} select={select} />
+      <div ref={list}>
+        <Entries items={visible} pages={pages} select={choose} selected={place?.id} />
+      </div>
     </>
   )
 }
@@ -175,19 +202,20 @@ export function Drawing({
   figure,
   items,
   highlight,
+  onSelect,
   saved,
 }: {
   page: Sheet
   figure: number
   items: Remark[]
   highlight?: string
+  onSelect: (id: string) => void
   saved: () => void
 }) {
-  const [mark, setMark] = useState<Point | null>(null),
-    [selected, select] = useState(highlight)
+  const [mark, setMark] = useState<Point | null>(null)
   const image = page.figures[figure]
   const notes = items.filter((r) => r.point?.figure === figure)
-  const current = notes.find((r) => r.id === selected)
+  const current = notes.find((r) => r.id === highlight)
   return (
     <>
       <DrawingViewer
@@ -205,7 +233,7 @@ export function Drawing({
           {current && (
             <p className="wrap-anywhere rounded-md border-l-4 border-orange-500 bg-muted p-3">{current.message}</p>
           )}
-          <Entries items={notes} select={(r) => select(r.id)} />
+          <Entries items={notes} selected={highlight} select={(r) => onSelect(r.id)} />
         </>
       )}
     </>

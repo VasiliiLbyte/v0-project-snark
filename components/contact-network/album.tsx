@@ -10,7 +10,8 @@ import { album, subject, type Sheet, type Remark, type Review } from "@/lib/cont
 import { useQuickTools } from "@/components/quick-tools/quick-tools-provider"
 import { reviewRefresh } from "./review-refresh"
 import { Content } from "./sheet"
-import { Compose, Drawing, Entries, Registry } from "./remarks"
+import { SelectedRemark } from "./remark-selection"
+import { Compose, Drawing, Entries, Registry, type RegistryPlace } from "./remarks"
 import { failure, useRequest } from "./client"
 
 type Panel =
@@ -21,6 +22,10 @@ export function Album({ pages }: { pages: Sheet[] }) {
   const [panel, show] = useState<Panel | null>(null),
     [review, setReview] = useState<Review | null>(null),
     [error, report] = useState("")
+  const [selectedId, selectId] = useState<string>()
+  const [place, remember] = useState<RegistryPlace | null>(null)
+  const [opening, setOpening] = useState(false)
+  const selected = review?.items.find((r) => r.id === selectedId)
   // Keep the floating portal launcher outside the album dialog and its drawing surface.
   const registerDialog = useQuickTools()?.registerDialog
   const dialogId = useId()
@@ -39,11 +44,13 @@ export function Album({ pages }: { pages: Sheet[] }) {
         if (id === generation) {
           setReview(result)
           report("")
+          setOpening(false)
         }
       } catch (e) {
         if (id === generation) {
           setReview(null)
           report(failure(e))
+          setOpening(false)
         }
       }
     })
@@ -85,17 +92,37 @@ export function Album({ pages }: { pages: Sheet[] }) {
     return map
   }, [review])
   const title = review?.all ? "Все замечания" : "Мои замечания"
-  const go = useCallback((page: number, r?: Remark) => {
-    show(r?.point ? { mode: "drawing", page, figure: r.point.figure, highlight: r.id } : null)
+  const openRegistry = useCallback((resume: boolean) => {
+    if (!resume) remember(null)
+    setOpening(true)
+    reload.current?.()
+    show({ mode: "registry" })
+  }, [])
+  const select = useCallback((r: Remark, from?: RegistryPlace) => {
+    remember(from ?? null)
+    selectId(r.id)
+    show(r.point && r.page ? { mode: "drawing", page: r.page, figure: r.point.figure, highlight: r.id } : null)
     requestAnimationFrame(() => {
-      const el = document.getElementById(r && !r.point ? "remark-" + r.id : "sheet-" + page)
-      const group = el?.closest("details")
+      const sheet = document.getElementById("sheet-" + (r.page ?? 0))
+      if (!sheet) return
+      const group = sheet.querySelector("details")
       if (group) group.open = true
-      el?.scrollIntoView({ block: "start" })
-      if (!r?.point) el?.focus({ preventScroll: true })
+      sheet.scrollIntoView({ block: "start" })
+      if (!r.point) sheet.focus({ preventScroll: true })
     })
   }, [])
-  const select = useCallback((r: Remark) => go(r.page ?? 0, r), [go])
+  const selection = useMemo(
+    () =>
+      selected ? (
+        <SelectedRemark
+          key={selected.id}
+          remark={selected}
+          back={() => openRegistry(true)}
+          dismiss={() => selectId(undefined)}
+        />
+      ) : null,
+    [selected, openRegistry],
+  )
   function saved() {
     show(null)
     toast({ title: "Замечание отправлено" })
@@ -123,6 +150,7 @@ export function Album({ pages }: { pages: Sheet[] }) {
               <Content
                 page={page}
                 items={items}
+                selection={selected?.page === page.number ? selection : null}
                 open={(figure) => show({ mode: "drawing", page: page.number, figure })}
               />
             </div>
@@ -131,12 +159,12 @@ export function Album({ pages }: { pages: Sheet[] }) {
                 <MessageSquarePlus />
                 Оставить замечание
               </Button>
-              <Entries inline items={items} select={select} />
+              <Entries inline items={items} select={select} selected={selected?.id} />
             </footer>
           </article>
         )
       }),
-    [pages, byPage, select, write],
+    [pages, byPage, select, write, selected, selection],
   )
   return (
     <div className="mx-auto max-w-5xl space-y-5 pb-12">
@@ -151,12 +179,7 @@ export function Album({ pages }: { pages: Sheet[] }) {
               <MessageSquarePlus />
               Общее замечание
             </Button>
-            <Button
-              onClick={() => {
-                reload.current?.()
-                show({ mode: "registry" })
-              }}
-            >
+            <Button onClick={() => openRegistry(false)}>
               <MessagesSquare />
               {title}
               <span data-feedback-private>{review ? " · " + review.items.length : ""}</span>
@@ -170,7 +193,7 @@ export function Album({ pages }: { pages: Sheet[] }) {
                 Замечания недоступны. {error} <Button onClick={() => reload.current?.()}>Повторить</Button>
               </p>
             )}
-            <section id="sheet-0" className="scroll-mt-48 space-y-2">
+            <section tabIndex={-1} id="sheet-0" className="scroll-mt-48 space-y-2">
               <p className="flex items-center gap-2 text-sm">
                 <BookOpen className="size-5" />
                 Макет {album.edition} от {album.date} · Страниц в альбоме — {pages.length}
@@ -184,7 +207,8 @@ export function Album({ pages }: { pages: Sheet[] }) {
                   <summary className="cursor-pointer font-semibold">
                     Замечания к альбому в целом · {byPage.get(0)?.length}
                   </summary>
-                  <Entries inline items={byPage.get(0) ?? []} select={select} />
+                  {selected?.page === null && selection}
+                  <Entries inline items={byPage.get(0) ?? []} select={select} selected={selected?.id} />
                 </details>
               )}
             </section>
@@ -201,6 +225,13 @@ export function Album({ pages }: { pages: Sheet[] }) {
       >
         {panel && (
           <DialogContent
+            key={panel.mode}
+            onOpenAutoFocus={(event) => {
+              if (panel.mode === "registry" && place) event.preventDefault()
+            }}
+            onCloseAutoFocus={(event) => {
+              if (panel.mode === "registry" || panel.mode === "drawing") event.preventDefault()
+            }}
             closeLabel="Закрыть"
             showQuickTools={false}
             className="max-h-[90dvh] min-w-0 grid-cols-[minmax(0,1fr)] overflow-y-auto p-4 sm:max-w-3xl sm:p-6"
@@ -216,10 +247,20 @@ export function Album({ pages }: { pages: Sheet[] }) {
                   : album.title}
             </DialogDescription>
             {panel.mode === "registry" &&
-              (error ? (
+              (opening ? (
+                <p>Загрузка…</p>
+              ) : error ? (
                 <p role="alert">{error}</p>
               ) : review ? (
-                <Registry pages={pages} items={review.items} all={review.all} select={select} />
+                <Registry
+                  key={String(review.all)}
+                  pages={pages}
+                  items={review.items}
+                  all={review.all}
+                  select={select}
+                  place={place}
+                  refresh={() => reload.current?.()}
+                />
               ) : (
                 <p>Загрузка…</p>
               ))}
@@ -230,6 +271,10 @@ export function Album({ pages }: { pages: Sheet[] }) {
                 figure={panel.figure}
                 items={byPage.get(panel.page) ?? []}
                 highlight={panel.highlight}
+                onSelect={(id) => {
+                  selectId(id)
+                  show({ ...panel, highlight: id })
+                }}
                 saved={saved}
               />
             )}

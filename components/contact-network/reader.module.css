@@ -40,3 +40,7 @@
     animation: none;
   }
 }
+/* Keep the selected note and its actions at the portal's normal reading size. */
+.pages [data-sheet-content] aside {
+  zoom: calc(1 / var(--sheet-zoom));
+}

@@ -1,10 +1,10 @@
 import { useCallback } from "react"
 import { useAuth } from "@/hooks/use-auth"
 
-export function useRequest() {
+export function usePortalResponse() {
   const { refresh } = useAuth()
   return useCallback(
-    async <T>(url: string, method = "GET", body?: unknown): Promise<T> => {
+    async (url: string, method = "GET", body?: unknown) => {
       const send = () =>
         fetch(url, {
           method,
@@ -14,11 +14,20 @@ export function useRequest() {
         })
       let result = await send()
       if (result.status === 401 && (await refresh())) result = await send()
-      const data = await result.json()
-      if (!result.ok) throw new Error(data.error || "Запрос отклонён")
-      return data
+      if (!result.ok) {
+        const data = await result.json()
+        throw new Error(data.error || "Запрос отклонён")
+      }
+      return result
     },
     [refresh],
+  )
+}
+export function useRequest() {
+  const request = usePortalResponse()
+  return useCallback(
+    async <T>(url: string, method = "GET", body?: unknown): Promise<T> => (await request(url, method, body)).json(),
+    [request],
   )
 }
 export const failure = (e: unknown) =>

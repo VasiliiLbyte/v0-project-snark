@@ -1,5 +1,5 @@
 import "server-only"
-import { and, desc, eq, exists, inArray, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { createReadWindow } from "@/lib/audit/read-window"
 import { AuthError } from "@/lib/auth/request-auth"
 import { isMockDb } from "@/lib/config/mode"
@@ -16,6 +16,7 @@ import { formatFullName } from "@/lib/portal-data/format-name"
 import { remarkSchema, reviewersSchema } from "@/lib/validators/document-remarks"
 import { pages } from "./content"
 import { album } from "./model"
+import { buildExport } from "./export"
 
 const document = album.id
 const scope = eq(grants.document, document)
@@ -23,12 +24,15 @@ const names = { last: users.lastName, first: users.firstName, middle: employeePr
 function audit(userId: string, action: string, resourceId = document) {
   return { userId, action: "document." + action, resourceType: document, resourceId, statusCode: 200 }
 }
-export async function active(id: string) {
+function requireDatabase() {
   if (isMockDb()) throw new AuthError("Альбом доступен на стенде с PostgreSQL", 503, "NO_DB")
-  const [person] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(and(eq(users.id, id), eq(users.isActive, true), eq(users.mustChangePassword, false)))
+}
+function activeUser(id: string) {
+  return and(eq(users.id, id), eq(users.isActive, true), eq(users.mustChangePassword, false))
+}
+export async function active(id: string) {
+  requireDatabase()
+  const [person] = await db.select({ id: users.id }).from(users).where(activeUser(id))
   if (!person) throw new AuthError("Нет доступа", 403, "FORBIDDEN")
 }
 export async function viewAlbum(userId: string) {
@@ -39,47 +43,75 @@ const recentReads = createReadWindow(10 * 60_000)
 export async function readReview(userId: string) {
   return recentReads(document + ":" + userId, (shouldLog) => readForUser(userId, shouldLog))
 }
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+// Hold the grant and active account through selection and audit, including concurrent revocation.
+async function selectReview(tx: Transaction, userId: string, requireAll: boolean) {
+  const [person] = await tx.select({ id: users.id }).from(users).where(activeUser(userId)).for("share")
+  if (!person) throw new AuthError("Нет доступа", 403, "FORBIDDEN")
+  const [grant] = await tx
+    .select({ id: grants.userId })
+    .from(grants)
+    .where(and(scope, eq(grants.userId, userId)))
+    .for("share")
+  const all = Boolean(grant)
+  if (requireAll && !all) throw new AuthError("Для выгрузки нужно право просмотра всех замечаний", 403, "FORBIDDEN")
+  const rows = await tx
+    .select({
+      id: remarks.id,
+      authorId: remarks.authorId,
+      department: departments.name,
+      page: remarks.page,
+      point: remarks.point,
+      kind: remarks.kind,
+      message: remarks.message,
+      createdAt: remarks.createdAt,
+      ...names,
+    })
+    .from(remarks)
+    .leftJoin(users, eq(users.id, remarks.authorId))
+    .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+    .leftJoin(departments, eq(departments.id, users.departmentId))
+    .where(
+      and(
+        eq(remarks.document, document),
+        eq(remarks.edition, album.edition),
+        all ? undefined : eq(remarks.authorId, userId),
+      ),
+    )
+    .orderBy(desc(remarks.createdAt), desc(remarks.id))
+  return {
+    all,
+    items: rows.map(({ last, first, middle, ...row }) => ({
+      ...row,
+      author: last && first ? formatFullName(last, first, middle) : "Удалённая учётная запись",
+    })),
+  }
+}
+
 async function readForUser(userId: string, shouldLog: (mode: string) => boolean) {
-  await active(userId)
+  requireDatabase()
   return db.transaction(async (tx) => {
-    const allowed = tx
-      .select({ id: grants.userId })
-      .from(grants)
-      .where(and(scope, eq(grants.userId, userId)))
-    const all = (await allowed).length > 0
-    const rows = await tx
-      .select({
-        id: remarks.id,
-        authorId: remarks.authorId,
-        department: departments.name,
-        page: remarks.page,
-        point: remarks.point,
-        kind: remarks.kind,
-        message: remarks.message,
-        createdAt: remarks.createdAt,
-        ...names,
-      })
-      .from(remarks)
-      .leftJoin(users, eq(users.id, remarks.authorId))
-      .leftJoin(departments, eq(departments.id, users.departmentId))
-      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
-      .where(
-        and(
-          eq(remarks.document, document),
-          eq(remarks.edition, album.edition),
-          or(eq(remarks.authorId, userId), all ? exists(allowed) : undefined),
-        ),
-      )
-      .orderBy(desc(remarks.createdAt), desc(remarks.id))
-    const action = all ? "read_all" : "read_own"
+    const review = await selectReview(tx, userId, false)
+    const action = review.all ? "read_all" : "read_own"
     if (shouldLog(action)) await tx.insert(auditLogs).values(audit(userId, action))
-    return {
-      all,
-      items: rows.map(({ last, first, middle, ...row }) => ({
-        ...row,
-        author: last && first ? formatFullName(last, first, middle) : "Удалённая учётная запись",
-      })),
-    }
+    return review
+  })
+}
+
+export async function exportReview(userId: string, origin: string) {
+  requireDatabase()
+  return db.transaction(async (tx) => {
+    const { items } = await selectReview(tx, userId, true)
+    const { filename, data } = buildExport(pages, items, origin, new Date())
+    const body = JSON.stringify(data, null, 2) + "\n"
+    await tx
+      .insert(auditLogs)
+      .values({
+        ...audit(userId, "remarks_export"),
+        metadata: JSON.stringify({ edition: album.edition, count: data.count }),
+      })
+    return { filename, body }
   })
 }
 export async function addRemark(userId: string, body: unknown) {

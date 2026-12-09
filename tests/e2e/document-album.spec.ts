@@ -29,7 +29,9 @@ for (const browserName of ["chromium", "webkit"] as const)
         test.setTimeout(120000)
         const viewport = { width, height: width === 375 ? 812 : 1080 }
         const [admin, author, reader] = await Promise.all(
-          ["admin", "department_head", "second_department_head"].map(() => browser.newContext({ viewport, baseURL, hasTouch: width === 375 })),
+          ["admin", "department_head", "second_department_head"].map(() =>
+            browser.newContext({ viewport, baseURL, hasTouch: width === 375 }),
+          ),
         )
         const id = randomUUID(),
           shot = browserName + "-" + width
@@ -155,9 +157,10 @@ for (const browserName of ["chromium", "webkit"] as const)
           await dialog.getByLabel("Страница", { exact: true }).selectOption("10")
           await expect(dialog.getByText(id + " general")).toHaveCount(0)
           await dialog.getByLabel("Вид замечания").selectOption("Ошибка")
-          await dialog.getByLabel("Автор", { exact: true }).selectOption({ index: 1 })
+          await dialog.getByLabel("Автор", { exact: true }).selectOption(mark.authorId)
           await dialog.getByText(id + " page").click()
-          await expect(r.locator("#sheet-10").getByText(id + " page")).toBeInViewport()
+          await expect(r.locator('#sheet-10 [data-block="nm"]')).toBeInViewport()
+          await expect(r.locator("#sheet-10 aside").getByText(id + " page")).toBeInViewport()
           await r.getByRole("button", { name: /Все замечания/ }).click()
           await dialog.getByText(id + " private").click()
           await dialog.getByRole("button", { name: "Увеличить", exact: true }).click()
@@ -167,6 +170,8 @@ for (const browserName of ["chromium", "webkit"] as const)
             drawing = (await dialog.locator("img").boundingBox())!
           expect((markBox.x + markBox.width / 2 - drawing.x) / drawing.width).toBeCloseTo(0.3, 1)
           expect((markBox.y + markBox.height / 2 - drawing.y) / drawing.height).toBeCloseTo(0.4, 1)
+          await dialog.getByRole("button", { name: "Закрыть", exact: true }).click()
+          await expect(r.locator("#sheet-10 aside").getByText(id + " private")).toBeInViewport()
           expect((await clear()).ok()).toBe(true)
           expect(await (await reader.request.get(album.api)).text()).not.toContain(id)
           await r.reload()
